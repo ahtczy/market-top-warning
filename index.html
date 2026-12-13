@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>逃顶预警系统 · 三信号共振</title>
+<meta name="description" content="A股逃顶预警：龙头反杀 / 量能失血 / 资金避险，三条触发任意两条即离场防守。">
+<style>
+  :root{
+    --bg:#0c0f14; --card:#151a22; --card2:#1a212d; --line:#262f3d;
+    --tx:#e8edf4; --mut:#8b96a8; --dim:#5d6879;
+    --red:#f04438; --red-bg:rgba(240,68,56,.13);
+    --green:#12b76a; --green-bg:rgba(18,183,106,.12);
+    --amber:#f79009; --amber-bg:rgba(247,144,9,.13);
+    --blue:#4c9aff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--tx);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+       padding:16px 14px 40px;max-width:860px;margin:0 auto;-webkit-font-smoothing:antialiased}
+  .num{font-variant-numeric:tabular-nums;font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace}
+  header{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  h1{font-size:22px;letter-spacing:.5px}
+  h1 .sub{font-size:12px;color:var(--mut);font-weight:400;margin-left:8px;letter-spacing:0}
+  #meta{font-size:12px;color:var(--mut);text-align:right;line-height:1.7}
+  #refreshBtn{background:var(--card2);color:var(--tx);border:1px solid var(--line);border-radius:8px;
+    padding:5px 14px;font-size:13px;cursor:pointer}
+  #refreshBtn:active{opacity:.7}
+  .idxbar{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}
+  .idx{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .idx .nm{font-size:12px;color:var(--mut)}
+  .idx .px{font-size:19px;font-weight:600;margin:2px 0}
+  .idx .ch{font-size:13px}
+  .up{color:var(--red)} .dn{color:var(--green)} .flat{color:var(--mut)}
+  #verdict{border-radius:16px;padding:20px 18px;text-align:center;border:1px solid var(--line);background:var(--card);margin-bottom:14px}
+  #verdict .big{font-size:34px;font-weight:800;letter-spacing:2px}
+  #verdict .why{font-size:14px;color:var(--mut);margin-top:6px;line-height:1.7}
+  #verdict.safe{background:var(--green-bg);border-color:rgba(18,183,106,.45)} #verdict.safe .big{color:var(--green)}
+  #verdict.warn{background:var(--amber-bg);border-color:rgba(247,144,9,.5)} #verdict.warn .big{color:var(--amber)}
+  #verdict.danger{background:var(--red-bg);border-color:rgba(240,68,56,.55)} #verdict.danger .big{color:var(--red)}
+  #verdict.unknown .big{color:var(--mut)}
+  .cards{display:grid;grid-template-columns:1fr;gap:10px}
+  @media(min-width:720px){.cards{grid-template-columns:repeat(3,1fr)}}
+  .sig{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+  .sig .top{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+  .dot{width:12px;height:12px;border-radius:50%;background:var(--dim);flex:none}
+  .sig.on{border-color:rgba(240,68,56,.55)} .sig.on .dot{background:var(--red);box-shadow:0 0 10px rgba(240,68,56,.8)}
+  .sig.off .dot{background:var(--green)}
+  .sig .name{font-size:16px;font-weight:700}
+  .sig .state{margin-left:auto;font-size:13px;font-weight:700}
+  .sig.on .state{color:var(--red)} .sig.off .state{color:var(--green)} .sig.err .state{color:var(--amber)}
+  .sig .rule{font-size:12px;color:var(--dim);line-height:1.6;margin-bottom:8px}
+  .kv{display:flex;justify-content:space-between;font-size:13px;padding:3px 0;color:var(--mut)}
+  .kv b{color:var(--tx);font-weight:600}
+  .kv b.bad{color:var(--red)} .kv b.good{color:var(--green)}
+  section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px}
+  section h2{font-size:15px;margin-bottom:10px}
+  section h2 .note{font-size:12px;color:var(--dim);font-weight:400;margin-left:6px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{color:var(--dim);font-weight:500;text-align:right;padding:5px 4px;border-bottom:1px solid var(--line)}
+  th:first-child{text-align:left}
+  td{text-align:right;padding:6px 4px;border-bottom:1px solid rgba(38,47,61,.5)}
+  td:first-child{text-align:left}
+  td .tag{color:var(--dim);font-size:11px;margin-left:5px}
+  .hit{color:var(--red);font-weight:700}
+  .chart{width:100%;height:auto;display:block}
+  .legend{font-size:12px;color:var(--mut);margin-top:4px}
+  .legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin:0 4px 2px 10px;border-radius:2px}
+  .legend i:first-child{margin-left:0}
+  .rules{font-size:13px;color:var(--mut);line-height:1.9}
+  .rules b{color:var(--tx)}
+  footer{font-size:12px;color:var(--dim);line-height:1.8;margin-top:16px;text-align:center}
+  .loading{color:var(--mut);font-size:13px;padding:6px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>逃顶预警系统<span class="sub">三信号共振 · 触发任意 2 条即离场</span></h1>
+  <div id="meta">
+    <div id="clock">数据加载中…</div>
+    <button id="refreshBtn" type="button">刷新数据</button>
+  </div>
+</header>
+
+<div class="idxbar" id="idxbar">
+  <div class="idx"><div class="nm">上证指数</div><div class="px num">—</div><div class="ch num">—</div></div>
+  <div class="idx"><div class="nm">深证成指</div><div class="px num">—</div><div class="ch num">—</div></div>
+  <div class="idx"><div class="nm">创业板指</div><div class="px num">—</div><div class="ch num">—</div></div>
+  <div class="idx"><div class="nm">科创50</div><div class="px num">—</div><div class="ch num">—</div></div>
+</div>
+
+<div id="verdict" class="unknown">
+  <div class="big">检测中…</div>
+  <div class="why">正在拉取行情并计算三条信号</div>
+</div>
+
+<div class="cards">
+  <div class="sig" id="sig1">
+    <div class="top"><span class="dot"></span><span class="name">① 龙头反杀</span><span class="state">检测中</span></div>
+    <div class="rule">算力主线核心龙头近 5 个交易日内，≥2 只出现放量高开低走（高开≥0.5%、收跌≥3%、长阴≥4%、量比≥1.5）</div>
+    <div class="body"><div class="loading">加载中…</div></div>
+  </div>
+  <div class="sig" id="sig2">
+    <div class="top"><span class="dot"></span><span class="name">② 量能失血</span><span class="state">检测中</span></div>
+    <div class="rule">两市成交额较近 60 日峰值缩水 ≥25%，且上证收盘跌破 20 日均线，两项同时成立</div>
+    <div class="body"><div class="loading">加载中…</div></div>
+  </div>
+  <div class="sig" id="sig3">
+    <div class="top"><span class="dot"></span><span class="name">③ 资金避险</span><span class="state">检测中</span></div>
+    <div class="rule">银行/电力逆势走强（当日逆势收红或 5 日跑赢上证 ≥3%），且涨跌比 &lt;1:3 或近跌停 ≥20 家</div>
+    <div class="body"><div class="loading">加载中…</div></div>
+  </div>
+</div>
+
+<section>
+  <h2>主线龙头监控<span class="note">CPO / PCB / 存储 / 算力芯片 · 近 5 日反杀形态</span></h2>
+  <div id="leaders"><div class="loading">加载中…</div></div>
+</section>
+
+<section>
+  <h2>上证指数与 20 日均线<span class="note">近 90 个交易日</span></h2>
+  <div id="chartIdx"><div class="loading">加载中…</div></div>
+  <div class="legend"><i style="background:#e8edf4"></i>上证收盘<i style="background:#f79009"></i>20日均线</div>
+</section>
+
+<section>
+  <h2>两市成交额<span class="note">近 60 个交易日 · 虚线为峰值</span></h2>
+  <div id="chartAmt"><div class="loading">加载中…</div></div>
+</section>
+
+<section>
+  <h2>融资买入占比<span class="note">融资买入额 ÷ 两市成交额 · T+1 公布</span></h2>
+  <div id="margin"><div class="loading">加载中…</div></div>
+</section>
+
+<section>
+  <h2>离场清单（规则原文）</h2>
+  <div class="rules">
+    一轮大涨行情里不用猜顶，同时满足以下 <b>3 条中的任意 2 条</b>，直接左侧止盈离场：<br>
+    <b>1. 龙头反杀</b>：领涨主线核心大票，出业绩/行业重大利好当天放量高开低走。<br>
+    <b>2. 量能失血</b>：两市成交额较前期峰值缩水超过 25%，且大盘收盘有效跌破 20 日均线。<br>
+    <b>3. 资金避险</b>：高位科技/题材股集体大跌，而银行、电力等纯防御板块逆势拉升护盘。<br>
+    口径说明：本页用价格形态自动识别「放量高开低走」，无法自动判断当天是否有业绩利好，龙头表里标出的日期请对照消息面确认；盘中成交额未走完，量能信号按昨日全天成交额计算；「近跌停」按跌幅 ≤-9.5% 统计（含创业板/科创板大跌股）；涨跌家数为沪深两市合计。
+  </div>
+</section>
+
+<footer>
+  数据来源：东方财富公开行情接口（页面打开时实时拉取）· 阈值可在源码 CONFIG 中调整<br>
+  本页为个人复盘工具，不构成投资建议
+</footer>
+<script>
+'use strict';
+/* ================= 可调阈值 ================= */
+const CONFIG = {
+  leaderLookbackDays: 5,     // 龙头反杀回看交易日
+  leaderMinHits: 2,          // 至少几只龙头出现反杀形态才触发
+  gapUpMin: 0.005,           // 高开幅度下限
+  closeDownMin: -0.03,       // 当日收跌下限
+  bodyDownMin: -0.04,        // 长阴实体下限 (close-open)/open
+  volRatioMin: 1.5,          // 量比下限 (当日量 / 前5日均量)
+  amtPeakWindow: 60,         // 成交额峰值回看交易日
+  amtShrinkMin: 0.25,        // 成交额缩水触发线
+  maDays: 20,                // 均线天数
+  defensiveRel5Min: 0.03,    // 防御板块5日跑赢上证触发线
+  breadthUpRatioMax: 0.25,   // 上涨占比低于此值 = 涨跌比<1:3
+  limitDownMin: 20           // 近跌停家数触发线
+};
+const LEADERS = [
+  {secid:'0.300308', code:'300308', name:'中际旭创', tag:'CPO'},
+  {secid:'0.300502', code:'300502', name:'新易盛',   tag:'CPO'},
+  {secid:'1.603986', code:'603986', name:'兆易创新', tag:'存储'},
+  {secid:'0.301308', code:'301308', name:'江波龙',   tag:'存储'},
+  {secid:'1.601138', code:'601138', name:'工业富联', tag:'算力'},
+  {secid:'1.688256', code:'688256', name:'寒武纪',   tag:'芯片'},
+  {secid:'0.002463', code:'002463', name:'沪电股份', tag:'PCB'},
+  {secid:'0.300476', code:'300476', name:'胜宏科技', tag:'PCB'},
+  {secid:'1.688041', code:'688041', name:'海光信息', tag:'芯片'},
+  {secid:'1.688981', code:'688981', name:'中芯国际', tag:'芯片'}
+];
+
+/*PURE-BEGIN*/
+/* ---- 纯计算逻辑（可独立测试） ---- */
+function parseKlines(arr){
+  if(!Array.isArray(arr)) return [];
+  return arr.map(s=>{
+    const p=String(s).split(',');
+    return {date:p[0], open:+p[1], close:+p[2], high:+p[3], low:+p[4], vol:+p[5], amt:+p[6]};
+  }).filter(k=>k.date && isFinite(k.close) && k.close>0);
+}
+function maAt(closes, endIdx, n){
+  if(endIdx+1<n) return null;
+  let s=0; for(let i=endIdx-n+1;i<=endIdx;i++) s+=closes[i];
+  return s/n;
+}
+/* 单只龙头近 lookback 日内的放量高开低走记录 */
+function leaderHits(klines, cfg){
+  const hits=[];
+  const start=Math.max(6, klines.length-cfg.leaderLookbackDays);
+  for(let i=start;i<klines.length;i++){
+    const k=klines[i], prev=klines[i-1];
+    if(!prev || prev.close<=0 || k.open<=0) continue;
+    const gap=k.open/prev.close-1;
+    const chg=k.close/prev.close-1;
+    const body=(k.close-k.open)/k.open;
+    let vSum=0, vCnt=0;
+    for(let j=i-5;j<i;j++){ if(klines[j] && klines[j].vol>0){ vSum+=klines[j].vol; vCnt++; } }
+    const volRatio=vCnt? k.vol/(vSum/vCnt) : 0;
+    if(gap>=cfg.gapUpMin && chg<=cfg.closeDownMin && body<=cfg.bodyDownMin && volRatio>=cfg.volRatioMin){
+      hits.push({date:k.date, gap, chg, body, volRatio});
+    }
+  }
+  return hits;
+}
+/* 信号①：龙头反杀。leaderData: [{name, klines}] */
+function signalLeaders(leaderData, cfg){
+  const rows=leaderData.map(d=>{
+    const ks=d.klines||[];
+    const last=ks[ks.length-1], prev=ks[ks.length-2];
+    return {
+      name:d.name, code:d.code, tag:d.tag,
+      close:last?last.close:null,
+      chg:(last&&prev&&prev.close>0)? last.close/prev.close-1 : null,
+      hits:leaderHits(ks,cfg),
+      ok:ks.length>=7
+    };
+  });
+  const hitCount=rows.filter(r=>r.hits.length>0).length;
+  const okCount=rows.filter(r=>r.ok).length;
+  return {rows, hitCount, okCount, triggered: hitCount>=cfg.leaderMinHits, valid: okCount>=5};
+}
+/* 信号②：量能失血。shK/szK 为上证/深证日K；todayCST='YYYY-MM-DD'，minutesCST=当日分钟数 */
+function signalVolume(shK, szK, cfg, todayCST, minutesCST){
+  const szAmt={}; szK.forEach(k=>{ szAmt[k.date]=k.amt; });
+  const merged=shK.filter(k=>szAmt[k.date]!=null).map(k=>({date:k.date, amt:k.amt+szAmt[k.date], close:k.close}));
+  if(merged.length<cfg.maDays+1) return {valid:false};
+  const last=merged[merged.length-1];
+  const intraday = last.date===todayCST && minutesCST<15*60+5;
+  const amtIdx = intraday? merged.length-2 : merged.length-1;
+  const window=merged.slice(Math.max(0,amtIdx-cfg.amtPeakWindow+1), amtIdx+1);
+  let peak=window[0]; window.forEach(d=>{ if(d.amt>peak.amt) peak=d; });
+  const latestAmt=merged[amtIdx];
+  const shrink=peak.amt>0? 1-latestAmt.amt/peak.amt : 0;
+  const closes=merged.map(d=>d.close);
+  const ma=maAt(closes, closes.length-1, cfg.maDays);
+  const belowMA = ma!=null && last.close<ma;
+  return {
+    valid:true, intraday,
+    latestDate:latestAmt.date, latestAmt:latestAmt.amt,
+    peakDate:peak.date, peakAmt:peak.amt, shrink,
+    shrinkHit: shrink>=cfg.amtShrinkMin,
+    close:last.close, ma, belowMA,
+    maGap: ma? last.close/ma-1 : null,
+    triggered: shrink>=cfg.amtShrinkMin && belowMA,
+    series: merged.slice(-cfg.amtPeakWindow),
+    closesAll: closes, datesAll: merged.map(d=>d.date)
+  };
+}
+/* 信号③：资金避险 */
+function signalDefensive(q, bankK, powerK, shK, limitDown, cfg){
+  // q: {shChg, bankChg, powerChg, up, down} 涨跌幅为百分数，如 -0.65 表示 -0.65%
+  function ret5(ks){
+    if(!ks || ks.length<6) return null;
+    const a=ks[ks.length-6].close, b=ks[ks.length-1].close;
+    return a>0? b/a-1 : null;
+  }
+  const sh5=ret5(shK), bank5=ret5(bankK), power5=ret5(powerK);
+  const relBank=(bank5!=null&&sh5!=null)? bank5-sh5 : null;
+  const relPower=(power5!=null&&sh5!=null)? power5-sh5 : null;
+  const relMax=Math.max(relBank==null?-Infinity:relBank, relPower==null?-Infinity:relPower);
+  const todayStrong = q.shChg!=null && q.shChg<=0 &&
+    ((q.bankChg!=null&&q.bankChg>0)||(q.powerChg!=null&&q.powerChg>0));
+  const trendStrong = isFinite(relMax) && relMax>=cfg.defensiveRel5Min;
+  const defensiveStrong = todayStrong||trendStrong;
+  const upRatio=(q.up!=null&&q.down!=null&&(q.up+q.down)>0)? q.up/(q.up+q.down) : null;
+  const breadthWeak = (upRatio!=null&&upRatio<cfg.breadthUpRatioMax) ||
+                      (limitDown!=null&&limitDown>=cfg.limitDownMin);
+  const valid = q.shChg!=null && (q.bankChg!=null||q.powerChg!=null) &&
+                (upRatio!=null||limitDown!=null);
+  return {valid, todayStrong, trendStrong, defensiveStrong, relBank, relPower,
+          upRatio, breadthWeak, triggered: valid&&defensiveStrong&&breadthWeak};
+}
+/*PURE-END*/
+
+/* ================= 数据层（东方财富 JSONP） ================= */
+function jsonp(url, param){
+  param=param||'cb';
+  return new Promise((resolve,reject)=>{
+    const cb='__cb'+Math.random().toString(36).slice(2)+Date.now();
+    const s=document.createElement('script');
+    const timer=setTimeout(()=>{cleanup();reject(new Error('timeout'));},12000);
+    function cleanup(){ try{delete window[cb];}catch(e){window[cb]=undefined;} s.remove(); clearTimeout(timer); }
+    window[cb]=data=>{cleanup();resolve(data);};
+    s.onerror=()=>{cleanup();reject(new Error('load'));};
+    s.src=url+(url.includes('?')?'&':'?')+param+'='+cb;
+    document.head.appendChild(s);
+  });
+}
+const UT='fa5fd1943c7b386f172d6893b4c1a3c7';
+function klineURL(secid,lmt){
+  return 'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+secid+
+    '&ut='+UT+'&fields1=f1,f2,f3&fields2=f51,f52,f53,f54,f55,f56,f57,f58'+
+    '&klt=101&fqt=1&beg=0&end=20500101&lmt='+lmt;
+}
+async function fetchKlines(secid,lmt){
+  const j=await jsonp(klineURL(secid,lmt));
+  return parseKlines(j&&j.data? j.data.klines : null);
+}
+async function fetchQuotes(){
+  const secids='1.000001,0.399001,0.399006,1.000688,90.BK0475,90.BK0428';
+  const url='https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&invt=2&ut='+UT+
+    '&fields=f2,f3,f4,f6,f12,f13,f14,f104,f105,f106&secids='+secids;
+  const j=await jsonp(url);
+  const diff=(j&&j.data&&j.data.diff)||[];
+  const by={};
+  diff.forEach(d=>{ by[d.f12]=d; });
+  return by;
+}
+async function fetchLimitDown(){
+  const fs='m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23';
+  const url='https://push2.eastmoney.com/api/qt/clist/get?pn=1&pz=100&po=0&np=1&fltt=2&invt=2&ut='+UT+
+    '&fid=f3&fs='+encodeURIComponent(fs)+'&fields=f3,f12,f14';
+  const j=await jsonp(url);
+  const diff=(j&&j.data&&j.data.diff)||[];
+  let n=0; diff.forEach(d=>{ if(typeof d.f3==='number'&&d.f3<=-9.5) n++; });
+  return {count:n, capped:n>=100};
+}
+async function fetchMargin(){
+  const url='https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPTA_RZRQ_LSHJ'+
+    '&columns=DIM_DATE,RZYE,RZMRE&sortColumns=DIM_DATE&sortTypes=-1&pageSize=40&pageNumber=1&source=WEB&client=WEB';
+  let j;
+  try{ j=await jsonp(url,'cb'); }
+  catch(e){ j=await jsonp(url,'callback'); }
+  const rows=(j&&j.result&&j.result.data)||[];
+  return rows.map(r=>({date:String(r.DIM_DATE).slice(0,10), rzbuy:+r.RZMRE, rzye:+r.RZYE}))
+             .filter(r=>r.date&&isFinite(r.rzbuy)&&r.rzbuy>0);
+}
+function nowCST(){
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',
+    hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date());
+  const g=t=>parts.find(p=>p.type===t).value;
+  return {date:g('year')+'-'+g('month')+'-'+g('day'), minutes:(+g('hour'))*60+(+g('minute')),
+          text:g('year')+'-'+g('month')+'-'+g('day')+' '+g('hour')+':'+g('minute')+' CST'};
+}
+/* ================= 渲染层 ================= */
+const $=id=>document.getElementById(id);
+const fmtPct=(x,d)=> x==null||!isFinite(x)? '—' : (x>=0?'+':'')+(x*100).toFixed(d==null?1:d)+'%';
+const fmtPt=x=> x==null||!isFinite(x)? '—' : (x>=0?'+':'')+x.toFixed(2)+'%';
+const fmtAmt=x=> x==null||!isFinite(x)? '—' : (x/1e12).toFixed(2)+' 万亿';
+const clsPt=x=> x==null? 'flat' : (x>0?'up':(x<0?'dn':'flat'));
+const clsFrac=x=> x==null? 'flat' : (x>0?'up':(x<0?'dn':'flat'));
+function kv(k,v,cls){ return '<div class="kv"><span>'+k+'</span><b class="num '+(cls||'')+'">'+v+'</b></div>'; }
+function setSig(id,state,stateText,html){
+  const el=$(id); el.className='sig '+state;
+  el.querySelector('.state').textContent=stateText;
+  el.querySelector('.body').innerHTML=html;
+}
+function renderIdxBar(q){
+  const items=[['000001','上证指数'],['399001','深证成指'],['399006','创业板指'],['000688','科创50']];
+  $('idxbar').innerHTML=items.map(([code,nm])=>{
+    const d=q?q[code]:null;
+    const px=d&&typeof d.f2==='number'? d.f2.toFixed(2):'—';
+    const ch=d&&typeof d.f3==='number'? d.f3:null;
+    return '<div class="idx"><div class="nm">'+nm+'</div><div class="px num">'+px+
+      '</div><div class="ch num '+clsPt(ch)+'">'+fmtPt(ch)+'</div></div>';
+  }).join('');
+}
+function renderSig1(r){
+  if(!r||!r.valid){ setSig('sig1','err','数据缺失','<div class="loading">龙头行情获取失败，无法判定</div>'); return; }
+  const hitNames=r.rows.filter(x=>x.hits.length).map(x=>x.name);
+  setSig('sig1', r.triggered?'on':'off', r.triggered?'已触发':'未触发',
+    kv('近5日反杀龙头', r.hitCount+' / '+r.rows.length+' 只', r.triggered?'bad':'good')+
+    kv('触发线', '≥'+CONFIG.leaderMinHits+' 只')+
+    (hitNames.length? kv('命中', hitNames.join('、'),'bad') : kv('命中','无','good')));
+}
+function renderSig2(r){
+  if(!r||!r.valid){ setSig('sig2','err','数据缺失','<div class="loading">指数日K获取失败，无法判定</div>'); return; }
+  setSig('sig2', r.triggered?'on':'off', r.triggered?'已触发':'未触发',
+    kv('两市成交额'+(r.intraday?'（昨日）':''), fmtAmt(r.latestAmt))+
+    kv('60日峰值 '+r.peakDate.slice(5), fmtAmt(r.peakAmt))+
+    kv('较峰值缩水', (r.shrink*100).toFixed(1)+'%', r.shrinkHit?'bad':'good')+
+    kv('上证 / 20日线', r.close.toFixed(0)+' / '+(r.ma?r.ma.toFixed(0):'—'))+
+    kv('相对20日线', fmtPct(r.maGap,1), r.belowMA?'bad':'good'));
+}
+function renderSig3(r,q,ld){
+  if(!r||!r.valid){ setSig('sig3','err','数据缺失','<div class="loading">板块/涨跌家数获取失败，无法判定</div>'); return; }
+  const up=q.up, down=q.down;
+  setSig('sig3', r.triggered?'on':'off', r.triggered?'已触发':'未触发',
+    kv('银行板块', fmtPt(q.bankChg), clsPt(q.bankChg))+
+    kv('电力板块', fmtPt(q.powerChg), clsPt(q.powerChg))+
+    kv('防御5日跑赢上证', fmtPct(Math.max(r.relBank==null?-9:r.relBank, r.relPower==null?-9:r.relPower),1),
+       r.trendStrong?'bad':'')+
+    kv('上涨 / 下跌家数', (up==null?'—':up)+' / '+(down==null?'—':down))+
+    kv('上涨占比', r.upRatio==null?'—':(r.upRatio*100).toFixed(1)+'%',
+       (r.upRatio!=null&&r.upRatio<CONFIG.breadthUpRatioMax)?'bad':'good')+
+    kv('近跌停家数', ld==null?'—':(ld.count+(ld.capped?'+':'')+' 家'),
+       (ld&&ld.count>=CONFIG.limitDownMin)?'bad':'good'));
+}
+function renderLeaders(r){
+  if(!r){ $('leaders').innerHTML='<div class="loading">龙头行情获取失败</div>'; return; }
+  const rows=r.rows.map(x=>{
+    const hit=x.hits.length? x.hits[x.hits.length-1] : null;
+    return '<tr><td>'+x.name+'<span class="tag">'+x.code+' '+x.tag+'</span></td>'+
+      '<td class="num">'+(x.close==null?'—':x.close.toFixed(2))+'</td>'+
+      '<td class="num '+clsFrac(x.chg)+'">'+fmtPct(x.chg,2)+'</td>'+
+      '<td>'+(hit? '<span class="hit">'+hit.date.slice(5)+' 反杀 · 量比'+hit.volRatio.toFixed(1)+'</span>'
+                  : '<span style="color:var(--dim)">—</span>')+'</td></tr>';
+  }).join('');
+  $('leaders').innerHTML='<table><tr><th>龙头</th><th>最新价</th><th>涨跌幅</th><th>近5日形态</th></tr>'+rows+'</table>';
+}
+function lineChart(seriesList,W,H){
+  const all=[]; seriesList.forEach(s=>s.pts.forEach(p=>{ if(p!=null) all.push(p); }));
+  if(!all.length) return '<div class="loading">无数据</div>';
+  let mn=Math.min.apply(null,all), mx=Math.max.apply(null,all);
+  const pad=(mx-mn)*0.08||1; mn-=pad; mx+=pad;
+  const X=i=> (i/(seriesList[0].pts.length-1))*(W-16)+8;
+  const Y=v=> H-14-((v-mn)/(mx-mn))*(H-34);
+  let svg='<svg class="chart" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" style="height:190px">';
+  seriesList.forEach(s=>{
+    let d='',started=false;
+    s.pts.forEach((p,i)=>{ if(p==null){started=false;return;}
+      d+=(started?'L':'M')+X(i).toFixed(1)+' '+Y(p).toFixed(1)+' '; started=true; });
+    svg+='<path d="'+d+'" fill="none" stroke="'+s.color+'" stroke-width="'+(s.w||1.8)+'"/>';
+  });
+  const last=seriesList[0].pts[seriesList[0].pts.length-1];
+  svg+='<text x="10" y="16" fill="#8b96a8" font-size="12">'+mx.toFixed(0)+'</text>';
+  svg+='<text x="10" y="'+(H-4)+'" fill="#8b96a8" font-size="12">'+mn.toFixed(0)+'</text>';
+  if(last!=null) svg+='<text x="'+(W-70)+'" y="'+Math.max(14,Y(last)-6)+'" fill="#e8edf4" font-size="13" font-weight="700">'+last.toFixed(0)+'</text>';
+  return svg+'</svg>';
+}
+function renderIdxChart(r){
+  if(!r||!r.valid){ $('chartIdx').innerHTML='<div class="loading">无数据</div>'; return; }
+  const closes=r.closesAll.slice(-90);
+  const ma=closes.map((_,i)=>{ const gi=r.closesAll.length-90+i; return maAt(r.closesAll,gi,CONFIG.maDays); });
+  $('chartIdx').innerHTML=lineChart([{pts:closes,color:'#e8edf4',w:2},{pts:ma,color:'#f79009',w:1.6}],720,200);
+}
+function renderAmtChart(r){
+  if(!r||!r.valid){ $('chartAmt').innerHTML='<div class="loading">无数据</div>'; return; }
+  const s=r.series, W=720,H=200,bw=(W-16)/s.length;
+  const mx=r.peakAmt*1.05;
+  let svg='<svg class="chart" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" style="height:190px">';
+  s.forEach((d,i)=>{
+    const h=(d.amt/mx)*(H-40), x=8+i*bw;
+    const isPeak=d.date===r.peakDate, isLatest=d.date===r.latestDate;
+    const fill=isPeak?'#f04438':(isLatest?'#f79009':'#334155');
+    svg+='<rect x="'+x.toFixed(1)+'" y="'+(H-22-h).toFixed(1)+'" width="'+Math.max(2,bw-1.5).toFixed(1)+
+         '" height="'+h.toFixed(1)+'" fill="'+fill+'" rx="1"/>';
+  });
+  const py=H-22-(r.peakAmt/mx)*(H-40);
+  svg+='<line x1="8" x2="'+(W-8)+'" y1="'+py+'" y2="'+py+'" stroke="#f04438" stroke-dasharray="5 4" stroke-width="1"/>';
+  svg+='<text x="10" y="'+(py-5)+'" fill="#f04438" font-size="12">峰值 '+fmtAmt(r.peakAmt)+'（'+r.peakDate+'）</text>';
+  svg+='<text x="10" y="'+(H-6)+'" fill="#8b96a8" font-size="12">'+s[0].date+'</text>';
+  svg+='<text x="'+(W-90)+'" y="'+(H-6)+'" fill="#8b96a8" font-size="12">'+s[s.length-1].date+'</text>';
+  $('chartAmt').innerHTML=svg+'</svg>'+
+    '<div class="legend">橙色为最近一个完整交易日成交额 '+fmtAmt(r.latestAmt)+'，较峰值缩水 '+(r.shrink*100).toFixed(1)+'%</div>';
+}
+function renderMargin(rows, amtByDate){
+  if(!rows||!rows.length){ $('margin').innerHTML='<div class="loading">融资数据获取失败（T+1 公布，接口偶有延迟）</div>'; return; }
+  const withRatio=rows.map(r=>({date:r.date, rzbuy:r.rzbuy,
+    ratio: amtByDate[r.date]? r.rzbuy/amtByDate[r.date] : null})).filter(r=>r.ratio!=null);
+  if(!withRatio.length){ $('margin').innerHTML='<div class="loading">融资数据与成交额日期未对齐</div>'; return; }
+  const latest=withRatio[0];
+  let peak=withRatio[0]; withRatio.forEach(r=>{ if(r.ratio>peak.ratio) peak=r; });
+  const offPeak=peak.ratio>0? 1-latest.ratio/peak.ratio : 0;
+  $('margin').innerHTML=
+    kv('最新 '+latest.date, '融资买入 '+(latest.rzbuy/1e8).toFixed(0)+' 亿 · 占比 '+(latest.ratio*100).toFixed(2)+'%')+
+    kv('近40日占比峰值 '+peak.date, (peak.ratio*100).toFixed(2)+'%')+
+    kv('占比距峰值回落', (offPeak*100).toFixed(1)+'%', offPeak>=0.25?'bad':'good')+
+    '<div class="rules" style="margin-top:6px">杠杆退潮参考：融资买入占比与成交额同步见顶回落，是量能信号的确认项；占比距峰值回落 ≥25% 视为杠杆明显退潮。</div>';
+}
+function renderVerdict(sigs){
+  const valid=sigs.filter(s=>s&&s.valid);
+  const trig=valid.filter(s=>s.triggered).length;
+  const el=$('verdict');
+  let cls,big,why;
+  if(trig>=2){ cls='danger'; big='🔴 离场防守';
+    why='三条信号已触发 '+trig+' 条，达到离场清单标准：左侧止盈，清仓或降至防守仓位。'; }
+  else if(trig===1){ cls='warn'; big='🟡 警戒';
+    why='已触发 1 条信号'+(valid.length<3?'，另有 '+(3-valid.length)+' 条数据缺失':'')+
+        '。再触发任意一条即离场，先把止盈线提上来。'; }
+  else if(valid.length===3){ cls='safe'; big='🟢 安全';
+    why='三条信号均未触发，主升浪结构未被破坏，按原计划持有。'; }
+  else { cls='unknown'; big='⚪ 数据不全';
+    why='仅成功判定 '+valid.length+' / 3 条信号且均未触发，缺失部分无法确认，不能据此判定安全，请刷新重试。'; }
+  el.className=cls;
+  el.innerHTML='<div class="big">'+big+'</div><div class="why">'+why+'</div>';
+}
+
+/* ================= 主流程 ================= */
+let running=false;
+async function main(){
+  if(running) return; running=true;
+  const now=nowCST();
+  $('clock').textContent='更新于 '+now.text+' · 拉取中…';
+  const jobs={
+    quotes: fetchQuotes(),
+    shK: fetchKlines('1.000001',120),
+    szK: fetchKlines('0.399001',120),
+    bankK: fetchKlines('90.BK0475',30),
+    powerK: fetchKlines('90.BK0428',30),
+    limitDown: fetchLimitDown(),
+    margin: fetchMargin(),
+    leaders: Promise.all(LEADERS.map(async L=>{
+      try{ return {...L, klines: await fetchKlines(L.secid,30)}; }
+      catch(e){ return {...L, klines:[]}; }
+    }))
+  };
+  const settled={};
+  await Promise.all(Object.entries(jobs).map(async ([k,p])=>{
+    try{ settled[k]=await p; }catch(e){ settled[k]=null; }
+  }));
+  const q=settled.quotes;
+  renderIdxBar(q);
+  const s1=signalLeaders(settled.leaders||[],CONFIG);
+  renderSig1(s1); renderLeaders(s1);
+  const s2=(settled.shK&&settled.szK)? signalVolume(settled.shK,settled.szK,CONFIG,now.date,now.minutes) : {valid:false};
+  renderSig2(s2); renderIdxChart(s2); renderAmtChart(s2);
+  let s3={valid:false}, q3=null;
+  if(q){
+    const sh=q['000001'], sz=q['399001'], bank=q['BK0475'], power=q['BK0428'];
+    q3={
+      shChg: sh&&typeof sh.f3==='number'? sh.f3:null,
+      bankChg: bank&&typeof bank.f3==='number'? bank.f3:null,
+      powerChg: power&&typeof power.f3==='number'? power.f3:null,
+      up: (sh&&sz&&typeof sh.f104==='number'&&typeof sz.f104==='number')? sh.f104+sz.f104:null,
+      down: (sh&&sz&&typeof sh.f105==='number'&&typeof sz.f105==='number')? sh.f105+sz.f105:null
+    };
+    s3=signalDefensive(q3,settled.bankK,settled.powerK,settled.shK,
+                       settled.limitDown?settled.limitDown.count:null,CONFIG);
+  }
+  renderSig3(s3,q3||{},settled.limitDown);
+  const amtByDate={};
+  if(s2.valid) s2.series.forEach(d=>{ amtByDate[d.date]=d.amt; });
+  renderMargin(settled.margin,amtByDate);
+  renderVerdict([s1,s2,s3]);
+  $('clock').textContent='更新于 '+nowCST().text+(s2.intraday?' · 盘中':'');
+  running=false;
+}
+$('refreshBtn').addEventListener('click',main);
+main();
+</script>
+</body>
+</html>
