@@ -96,7 +96,7 @@
 <div class="cards">
   <div class="sig" id="sig1">
     <div class="top"><span class="dot"></span><span class="name">① 龙头反杀</span><span class="state">检测中</span></div>
-    <div class="rule">算力主线核心龙头近 5 个交易日内，≥2 只出现放量高开低走（高开≥0.5%、收跌≥3%、长阴≥4%、量比≥1.5）</div>
+    <div class="rule">算力主线核心龙头近 5 日 ≥2 只放量高开低走（高开≥0.5%、收跌≥3%、长阴≥4%、量比≥1.5），或近 10 日 ≥2 只利好业绩预告次日收跌 ≥3%（利好兑现反杀），任一成立即触发</div>
     <div class="body"><div class="loading">加载中…</div></div>
   </div>
   <div class="sig" id="sig2">
@@ -114,6 +114,11 @@
 <section>
   <h2>主线龙头监控<span class="note">CPO / PCB / 存储 / 算力芯片 · 近 5 日反杀形态</span></h2>
   <div id="leaders"><div class="loading">加载中…</div></div>
+</section>
+
+<section>
+  <h2>业绩预告兑现监控<span class="note">利好预告次日大跌 = 利好兑现反杀 · 反应日在近 10 个交易日内计入信号①</span></h2>
+  <div id="earnings"><div class="loading">加载中…</div></div>
 </section>
 
 <section>
@@ -139,7 +144,7 @@
     <b>1. 龙头反杀</b>：领涨主线核心大票，出业绩/行业重大利好当天放量高开低走。<br>
     <b>2. 量能失血</b>：两市成交额较前期峰值缩水超过 25%，且大盘收盘有效跌破 20 日均线。<br>
     <b>3. 资金避险</b>：高位科技/题材股集体大跌，而银行、电力等纯防御板块逆势拉升护盘。<br>
-    口径说明：本页用价格形态自动识别「放量高开低走」，无法自动判断当天是否有业绩利好，龙头表里标出的日期请对照消息面确认；盘中成交额未走完，量能信号按昨日全天成交额计算；「近跌停」按跌幅 ≤-9.5% 统计（含创业板/科创板大跌股）；涨跌家数为沪深两市合计。
+    口径说明：信号①双路判定——价格形态（放量高开低走）与业绩预告兑现（利好型预告＝预增/略增/扭亏/续盈或净利增幅下限为正，公告日次一交易日收跌 ≥3%）任一达到 ≥2 只即触发；行业利好等非业绩消息仍无法自动识别，形态命中的日期请对照消息面确认。盘中成交额未走完，量能信号按昨日全天成交额计算；「近跌停」按跌幅 ≤-9.5% 统计（含创业板/科创板大跌股）；涨跌家数为沪深两市合计。
   </div>
 </section>
 
@@ -157,6 +162,8 @@ const CONFIG = {
   closeDownMin: -0.03,       // 当日收跌下限
   bodyDownMin: -0.04,        // 长阴实体下限 (close-open)/open
   volRatioMin: 1.5,          // 量比下限 (当日量 / 前5日均量)
+  earnLookbackDays: 10,      // 利好兑现反杀回看交易日（反应日在此窗口内才计数）
+  earnKillChg: -0.03,        // 利好预告次日收跌达到此幅度 = 利好兑现反杀
   amtPeakWindow: 60,         // 成交额峰值回看交易日
   amtShrinkMin: 0.25,        // 成交额缩水触发线
   maDays: 20,                // 均线天数
@@ -226,6 +233,50 @@ function signalLeaders(leaderData, cfg){
   const hitCount=rows.filter(r=>r.hits.length>0).length;
   const okCount=rows.filter(r=>r.ok).length;
   return {rows, hitCount, okCount, triggered: hitCount>=cfg.leaderMinHits, valid: okCount>=5};
+}
+/* 业绩预告是否利好型：预增/略增/扭亏/续盈，或净利润增幅下限为正 */
+function isGoodForecast(type, ampLower){
+  const goodType = !!(type && /预增|略增|扭亏|续盈/.test(type));
+  const ampOk = ampLower!=null && isFinite(ampLower);
+  if(goodType) return !(ampOk && ampLower<0);
+  return ampOk && ampLower>0;
+}
+/* 单条业绩预告的兑现判定：反应日 = 公告日之后首个交易日（预告多为盘后发布） */
+function earningsEvent(notice, klines, cfg){
+  const ev={...notice, good:isGoodForecast(notice.type, notice.ampLower),
+            reactionDate:null, chg:null, gap:null, volRatio:null,
+            pattern:false, confirmed:false, daysAgo:null, outOfWindow:false};
+  if(!klines.length || !notice.noticeDate) return ev;
+  if(notice.noticeDate < klines[0].date){ ev.outOfWindow=true; return ev; }
+  const idx=klines.findIndex(k=>k.date>notice.noticeDate);
+  if(idx<1) return ev; // 公告后尚无交易日，待反应
+  const k=klines[idx], prev=klines[idx-1];
+  if(prev.close<=0 || k.open<=0) return ev;
+  ev.reactionDate=k.date;
+  ev.daysAgo=klines.length-1-idx;
+  ev.chg=k.close/prev.close-1;
+  ev.gap=k.open/prev.close-1;
+  const body=(k.close-k.open)/k.open;
+  let vSum=0, vCnt=0;
+  for(let j=Math.max(0,idx-5);j<idx;j++){ if(klines[j].vol>0){ vSum+=klines[j].vol; vCnt++; } }
+  ev.volRatio=vCnt? k.vol/(vSum/vCnt) : null;
+  ev.pattern = ev.gap>=cfg.gapUpMin && ev.chg<=cfg.closeDownMin && body<=cfg.bodyDownMin &&
+               ev.volRatio!=null && ev.volRatio>=cfg.volRatioMin;
+  ev.confirmed = ev.good && ev.chg<=cfg.earnKillChg;
+  return ev;
+}
+/* 信号①确认层：利好兑现反杀。leaderData: [{name,code,tag,klines,notices,forecastOk}] */
+function signalEarnings(leaderData, cfg){
+  const rows=leaderData.map(d=>{
+    const events=(d.notices||[]).map(n=>earningsEvent(n, d.klines||[], cfg));
+    const latest=events.length? events[0] : null; // notices 已按公告日倒序
+    const confirmedRecent=events.some(e=>e.confirmed && e.daysAgo!=null && e.daysAgo<cfg.earnLookbackDays);
+    return {name:d.name, code:d.code, tag:d.tag, latest, confirmedRecent, fetchOk:!!d.forecastOk};
+  });
+  const killCount=rows.filter(r=>r.confirmedRecent).length;
+  const okCount=rows.filter(r=>r.fetchOk).length;
+  return {rows, killCount, okCount,
+          triggered: killCount>=cfg.leaderMinHits, valid: okCount>=5};
 }
 /* 信号②：量能失血。shK/szK 为上证/深证日K；todayCST='YYYY-MM-DD'，minutesCST=当日分钟数 */
 function signalVolume(shK, szK, cfg, todayCST, minutesCST){
@@ -437,6 +488,24 @@ async function fetchMargin(){
   return rows.map(r=>({date:String(r.DIM_DATE).slice(0,10), rzbuy:+r.RZMRE, rzye:+r.RZYE}))
              .filter(r=>r.date&&isFinite(r.rzbuy)&&r.rzbuy>0);
 }
+/* 业绩预告（东财数据中心，与融资面板同一数据源） */
+async function fetchForecast(code){
+  const filter=encodeURIComponent("(SECURITY_CODE='"+code+"')");
+  const url='https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_PUBLIC_OP_NEWPREDICT'+
+    '&columns=ALL&filter='+filter+
+    '&sortColumns=NOTICE_DATE&sortTypes=-1&pageSize=5&pageNumber=1&source=WEB&client=WEB';
+  let j;
+  try{ j=await jsonp(url,'cb'); }
+  catch(e){ j=await jsonp(url,'callback'); }
+  const rows=(j&&j.result&&j.result.data)||[];
+  return rows.map(r=>({
+    noticeDate:String(r.NOTICE_DATE||'').slice(0,10),
+    reportDate:String(r.REPORT_DATE||'').slice(0,10),
+    type:r.PREDICT_TYPE||'',
+    ampLower:(r.ADD_AMP_LOWER==null||r.ADD_AMP_LOWER==='')? null : +r.ADD_AMP_LOWER,
+    ampUpper:(r.ADD_AMP_UPPER==null||r.ADD_AMP_UPPER==='')? null : +r.ADD_AMP_UPPER
+  })).filter(r=>r.noticeDate);
+}
 function nowCST(){
   const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',
     hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date());
@@ -467,13 +536,56 @@ function renderIdxBar(q){
       '</div><div class="ch num '+clsPt(ch)+'">'+fmtPt(ch)+'</div></div>';
   }).join('');
 }
-function renderSig1(r){
+function renderSig1(r, earn){
   if(!r||!r.valid){ setSig('sig1','err','数据缺失','<div class="loading">龙头行情获取失败，无法判定</div>'); return; }
   const hitNames=r.rows.filter(x=>x.hits.length).map(x=>x.name);
+  let earnHtml;
+  if(earn&&earn.valid){
+    const killNames=earn.rows.filter(x=>x.confirmedRecent).map(x=>x.name);
+    earnHtml=kv('近10日利好兑现反杀', earn.killCount+' 只', earn.triggered?'bad':'good')+
+      (killNames.length? kv('兑现命中', killNames.join('、'),'bad') : '');
+  }else{
+    earnHtml=kv('业绩预告数据','获取失败，仅形态判定','');
+  }
   setSig('sig1', r.triggered?'on':'off', r.triggered?'已触发':'未触发',
-    kv('近5日反杀龙头', r.hitCount+' / '+r.rows.length+' 只', r.triggered?'bad':'good')+
-    kv('触发线', '≥'+CONFIG.leaderMinHits+' 只')+
-    (hitNames.length? kv('命中', hitNames.join('、'),'bad') : kv('命中','无','good')));
+    kv('近5日形态反杀龙头', r.hitCount+' / '+r.rows.length+' 只',
+       r.hitCount>=CONFIG.leaderMinHits?'bad':'good')+
+    (hitNames.length? kv('形态命中', hitNames.join('、'),'bad') : '')+
+    earnHtml+
+    kv('触发线', '任一路 ≥'+CONFIG.leaderMinHits+' 只'));
+}
+function reportLabel(reportDate){
+  const m=String(reportDate||'').slice(5,7);
+  return {'03':'一季报','06':'中报','09':'三季报','12':'年报'}[m]||'';
+}
+function renderEarnings(earn){
+  if(!earn||!earn.valid){
+    $('earnings').innerHTML='<div class="loading">业绩预告数据获取失败（东财数据中心），信号①暂按形态判定</div>';
+    return;
+  }
+  const rows=earn.rows.map(x=>{
+    const e=x.latest;
+    if(!e) return '<tr><td>'+x.name+'<span class="tag">'+x.code+'</span></td>'+
+      '<td colspan="5" style="color:var(--dim)">近期无业绩预告</td></tr>';
+    const amp=(e.ampLower==null&&e.ampUpper==null)? '—' :
+      ((e.ampLower==null?'—':Math.round(e.ampLower)+'%')+' ~ '+(e.ampUpper==null?'—':Math.round(e.ampUpper)+'%'));
+    let verdict;
+    if(e.confirmed && e.daysAgo!=null && e.daysAgo<CONFIG.earnLookbackDays)
+      verdict='<span class="hit">🔴 利好兑现反杀</span>';
+    else if(e.confirmed) verdict='<span style="color:var(--amber)">利好兑现（已过窗口）</span>';
+    else if(!e.good) verdict='<span style="color:var(--dim)">利空/中性预告</span>';
+    else if(e.reactionDate) verdict='<span style="color:var(--green)">利好未跌</span>';
+    else if(e.outOfWindow) verdict='<span style="color:var(--dim)">—</span>';
+    else verdict='<span style="color:var(--amber)">待反应</span>';
+    return '<tr><td>'+x.name+'<span class="tag">'+x.code+'</span></td>'+
+      '<td class="num">'+e.noticeDate.slice(5)+'</td>'+
+      '<td>'+reportLabel(e.reportDate)+(e.type||'预告')+'</td>'+
+      '<td class="num">'+amp+'</td>'+
+      '<td class="num '+clsFrac(e.chg)+'">'+(e.reactionDate? fmtPct(e.chg,1) : '—')+'</td>'+
+      '<td>'+verdict+'</td></tr>';
+  }).join('');
+  $('earnings').innerHTML='<table><tr><th>龙头</th><th>公告日</th><th>预告</th><th>净利增幅</th><th>次日涨跌</th><th>判定</th></tr>'+rows+'</table>'+
+    '<div class="legend">次日 = 公告日之后首个交易日；利好型预告次日收跌 ≥3% 记为利好兑现反杀，近 10 个交易日内 ≥2 只触发信号①。</div>';
 }
 function renderSig2(r){
   if(!r||!r.valid){ setSig('sig2','err','数据缺失','<div class="loading">指数日K获取失败，无法判定</div>'); return; }
@@ -604,8 +716,11 @@ async function main(){
     limitDown: fetchLimitDown(),
     margin: fetchMargin(),
     leaders: Promise.all(LEADERS.map(async L=>{
-      try{ return {...L, klines: await fetchKlines(L.secid,30)}; }
-      catch(e){ return {...L, klines:[]}; }
+      const [klines, forecast]=await Promise.all([
+        fetchKlines(L.secid,160).catch(()=>[]),
+        fetchForecast(L.code).then(n=>({notices:n,ok:true})).catch(()=>({notices:[],ok:false}))
+      ]);
+      return {...L, klines, notices:forecast.notices, forecastOk:forecast.ok};
     }))
   };
   const settled={};
@@ -615,7 +730,9 @@ async function main(){
   const q=settled.quotes;
   renderIdxBar(q);
   const s1=signalLeaders(settled.leaders||[],CONFIG);
-  renderSig1(s1); renderLeaders(s1);
+  const earn=signalEarnings(settled.leaders||[],CONFIG);
+  if(earn.valid && earn.triggered) s1.triggered=true;
+  renderSig1(s1,earn); renderLeaders(s1); renderEarnings(earn);
   const s2=(settled.shK&&settled.szK)? signalVolume(settled.shK,settled.szK,CONFIG,now.date,now.minutes) : {valid:false};
   renderSig2(s2); renderIdxChart(s2); renderAmtChart(s2);
   let s3={valid:false}, q3=null;
