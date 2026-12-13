@@ -340,16 +340,29 @@ async function fetchQuotesTencent(){
   if(!by['000001']) throw new Error('tencent quotes empty');
   return by;
 }
-/* 新浪涨跌家数备用源：全A股按涨跌幅升序分页，二分找 0% 分界页 */
+/* 新浪涨跌家数备用源：全A股按涨跌幅升序分页，二分找 0% 分界页。
+   实测该接口约半数响应不带 Access-Control-Allow-Origin 头，浏览器会直接
+   拒绝（curl 却能通），单次请求成功率约四成、五页并行几乎必挂一页，
+   故每页带重试+禁缓存，撞上带跨域头的响应为止。 */
 async function fetchBreadthSina(){
   async function page(p){
-    const url='https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/'+
-      'Market_Center.getHQNodeData?page='+p+'&num=100&sort=changepercent&asc=1&node=hs_a&symbol=&_s_r_a=page';
-    const r=await fetch(url);
-    if(!r.ok) throw new Error('sina '+r.status);
-    const j=await r.json();
-    if(!Array.isArray(j)) throw new Error('sina bad');
-    return j;
+    let lastErr=null;
+    for(let attempt=0; attempt<12; attempt++){
+      try{
+        const url='https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/'+
+          'Market_Center.getHQNodeData?page='+p+'&num=100&sort=changepercent&asc=1&node=hs_a&symbol=&_s_r_a=page'+
+          '&_r='+Math.random().toString(36).slice(2);
+        const r=await fetch(url,{cache:'no-store'});
+        if(!r.ok) throw new Error('sina '+r.status);
+        const j=await r.json();
+        if(!Array.isArray(j)) throw new Error('sina bad');
+        return j;
+      }catch(e){
+        lastErr=e;
+        await new Promise(res=>setTimeout(res,250));
+      }
+    }
+    throw lastErr||new Error('sina page '+p+' failed');
   }
   const probes={};
   await Promise.all([1,14,28,42,56].map(async p=>{ probes[p]=await page(p); }));
@@ -581,6 +594,7 @@ async function main(){
   if(running) return; running=true;
   const now=nowCST();
   $('clock').textContent='更新于 '+now.text+' · 拉取中…';
+  const breadthP=fetchBreadthSina().catch(()=>null); // 与东财并行预拉，东财通时不用等它
   const jobs={
     quotes: fetchQuotes(),
     shK: fetchKlines('1.000001',120),
@@ -615,11 +629,11 @@ async function main(){
       down: (sh&&sz&&typeof sh.f105==='number'&&typeof sz.f105==='number')? sh.f105+sz.f105:null
     };
     if(q3.up==null || !settled.limitDown){
-      try{
-        const b=await fetchBreadthSina();
+      const b=await breadthP; // 备用源也失败则保持数据缺失标注
+      if(b){
         if(q3.up==null){ q3.up=b.up; q3.down=b.down; }
         if(!settled.limitDown) settled.limitDown={count:b.limitDown, capped:b.capped};
-      }catch(e){ /* 备用源也失败则保持数据缺失标注 */ }
+      }
     }
     s3=signalDefensive(q3,settled.bankK,settled.powerK,settled.shK,
                        settled.limitDown?settled.limitDown.count:null,CONFIG);
