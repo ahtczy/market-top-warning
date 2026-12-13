@@ -490,21 +490,30 @@ async function fetchMargin(){
 }
 /* 业绩预告（东财数据中心，与融资面板同一数据源） */
 async function fetchForecast(code){
-  const filter=encodeURIComponent("(SECURITY_CODE='"+code+"')");
+  // 注意：filter 里股票代码必须不带引号，带引号的纯数字字符串会触发东财参数解析错误(9501)
+  const filter=encodeURIComponent('(SECURITY_CODE='+code+')');
   const url='https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_PUBLIC_OP_NEWPREDICT'+
-    '&columns=ALL&filter='+filter+
-    '&sortColumns=NOTICE_DATE&sortTypes=-1&pageSize=5&pageNumber=1&source=WEB&client=WEB';
+    '&columns=SECURITY_CODE,NOTICE_DATE,REPORT_DATE,PREDICT_TYPE,PREDICT_FINANCE,ADD_AMP_LOWER,ADD_AMP_UPPER'+
+    '&filter='+filter+
+    '&sortColumns=NOTICE_DATE&sortTypes=-1&pageSize=10&pageNumber=1&source=WEB&client=WEB';
   let j;
   try{ j=await jsonp(url,'cb'); }
   catch(e){ j=await jsonp(url,'callback'); }
-  const rows=(j&&j.result&&j.result.data)||[];
+  let rows=(j&&j.result&&j.result.data)||[];
+  // 同一次预告有多行（归母净利/扣非/营收等），只留归母净利润口径
+  const parent=rows.filter(r=>String(r.PREDICT_FINANCE||'').includes('归属于上市公司股东的净利润'));
+  if(parent.length) rows=parent;
+  const seen=new Set();
   return rows.map(r=>({
     noticeDate:String(r.NOTICE_DATE||'').slice(0,10),
     reportDate:String(r.REPORT_DATE||'').slice(0,10),
     type:r.PREDICT_TYPE||'',
     ampLower:(r.ADD_AMP_LOWER==null||r.ADD_AMP_LOWER==='')? null : +r.ADD_AMP_LOWER,
     ampUpper:(r.ADD_AMP_UPPER==null||r.ADD_AMP_UPPER==='')? null : +r.ADD_AMP_UPPER
-  })).filter(r=>r.noticeDate);
+  })).filter(r=>{
+    if(!r.noticeDate || seen.has(r.noticeDate)) return false;
+    seen.add(r.noticeDate); return true;
+  });
 }
 function nowCST(){
   const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',
@@ -717,7 +726,7 @@ async function main(){
     margin: fetchMargin(),
     leaders: Promise.all(LEADERS.map(async L=>{
       const [klines, forecast]=await Promise.all([
-        fetchKlines(L.secid,160).catch(()=>[]),
+        fetchKlines(L.secid,260).catch(()=>[]),
         fetchForecast(L.code).then(n=>({notices:n,ok:true})).catch(()=>({notices:[],ok:false}))
       ]);
       return {...L, klines, notices:forecast.notices, forecastOk:forecast.ok};
