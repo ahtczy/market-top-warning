@@ -144,7 +144,7 @@
 </section>
 
 <footer>
-  数据来源：东方财富公开行情接口（页面打开时实时拉取）· 阈值可在源码 CONFIG 中调整<br>
+  数据来源：东方财富公开行情接口，拉不到时自动切腾讯行情备用源（银行/电力改用中证银行/全指公用指数代理，涨跌家数切新浪备用源，融资面板在备用源下可能缺失）· 阈值可在源码 CONFIG 中调整<br>
   本页为个人复盘工具，不构成投资建议
 </footer>
 <script>
@@ -286,7 +286,7 @@ function jsonp(url, param){
   return new Promise((resolve,reject)=>{
     const cb='__cb'+Math.random().toString(36).slice(2)+Date.now();
     const s=document.createElement('script');
-    const timer=setTimeout(()=>{cleanup();reject(new Error('timeout'));},12000);
+    const timer=setTimeout(()=>{cleanup();reject(new Error('timeout'));},7000);
     function cleanup(){ try{delete window[cb];}catch(e){window[cb]=undefined;} s.remove(); clearTimeout(timer); }
     window[cb]=data=>{cleanup();resolve(data);};
     s.onerror=()=>{cleanup();reject(new Error('load'));};
@@ -300,19 +300,110 @@ function klineURL(secid,lmt){
     '&ut='+UT+'&fields1=f1,f2,f3&fields2=f51,f52,f53,f54,f55,f56,f57,f58'+
     '&klt=101&fqt=1&beg=0&end=20500101&lmt='+lmt;
 }
+/* ---- 腾讯行情备用源（东财拉不到时自动切换，CORS 开放） ---- */
+const TENCENT_PROXY={'90.BK0475':'sz399986','90.BK0428':'sh000995'}; // 银行->中证银行，电力->全指公用
+function tencentCode(secid){
+  if(TENCENT_PROXY[secid]) return TENCENT_PROXY[secid];
+  const p=secid.split('.');
+  return (p[0]==='1'?'sh':'sz')+p[1];
+}
+async function fetchKlinesTencent(secid,lmt){
+  const code=tencentCode(secid);
+  const url='https://web.ifzq.gtimg.cn/appstock/app/newfqkline/get?param='+
+    code+',day,,,'+lmt+',qfq';
+  const r=await fetch(url);
+  if(!r.ok) throw new Error('tencent '+r.status);
+  const j=await r.json();
+  const d=j&&j.data? j.data[code] : null;
+  const rows=d? (d.qfqday||d.day||[]) : [];
+  return rows.map(a=>({date:a[0], open:+a[1], close:+a[2], high:+a[3], low:+a[4],
+    vol:+a[5], amt:(+a[8]||0)*1e4})) // 腾讯成交额单位为万元
+    .filter(k=>k.date && isFinite(k.close) && k.close>0);
+}
+async function fetchQuotesTencent(){
+  const codes=['sh000001','sz399001','sz399006','sh000688','sz399986','sh000995'];
+  const r=await fetch('https://qt.gtimg.cn/q='+codes.join(','));
+  if(!r.ok) throw new Error('tencent '+r.status);
+  const buf=await r.arrayBuffer();
+  let text;
+  try{ text=new TextDecoder('gbk').decode(buf); }
+  catch(e){ text=new TextDecoder().decode(buf); }
+  const keyMap={'399986':'BK0475','000995':'BK0428'};
+  const by={};
+  text.split(';').forEach(line=>{
+    const m=line.match(/="([^"]*)"/);
+    if(!m) return;
+    const f=m[1].split('~');
+    if(f.length<33 || !f[2]) return;
+    by[keyMap[f[2]]||f[2]]={f2:+f[3], f3:+f[32], f12:f[2]}; // 无涨跌家数，f104/f105 缺失
+  });
+  if(!by['000001']) throw new Error('tencent quotes empty');
+  return by;
+}
+/* 新浪涨跌家数备用源：全A股按涨跌幅升序分页，二分找 0% 分界页 */
+async function fetchBreadthSina(){
+  async function page(p){
+    const url='https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/'+
+      'Market_Center.getHQNodeData?page='+p+'&num=100&sort=changepercent&asc=1&node=hs_a&symbol=&_s_r_a=page';
+    const r=await fetch(url);
+    if(!r.ok) throw new Error('sina '+r.status);
+    const j=await r.json();
+    if(!Array.isArray(j)) throw new Error('sina bad');
+    return j;
+  }
+  const probes={};
+  await Promise.all([1,14,28,42,56].map(async p=>{ probes[p]=await page(p); }));
+  if(!probes[1].length) throw new Error('sina empty');
+  const limitDown=probes[1].filter(x=>x.changepercent<=-9.5).length;
+  // 总家数
+  let total=null;
+  if(probes[56].length && probes[56].length<100) total=5500+probes[56].length;
+  else if(probes[56].length===100){
+    for(let p=57;p<=65;p++){ const j=await page(p); probes[p]=j;
+      if(j.length<100){ total=(p-1)*100+j.length; break; } }
+  } else if(probes[42].length===100){
+    for(let p=43;p<56;p++){ const j=await page(p); probes[p]=j;
+      if(j.length<100){ total=(p-1)*100+j.length; break; } }
+  }
+  if(!total) throw new Error('sina total unknown');
+  // 二分找含 0% 分界的页：第一页末项 >=0 的页
+  let lo=1, hi=Math.ceil(total/100);
+  const cache=p=>probes[p]? Promise.resolve(probes[p]) : page(p).then(j=>{probes[p]=j;return j;});
+  while(lo<hi){
+    const mid=(lo+hi)>>1;
+    const j=await cache(mid);
+    if(j.length && j[j.length-1].changepercent>=0) hi=mid; else lo=mid+1;
+  }
+  const cross=await cache(lo);
+  let down=(lo-1)*100, flat=0;
+  cross.forEach(x=>{ if(x.changepercent<0) down++; else if(x.changepercent===0) flat++; });
+  const up=total-down-flat;
+  return {up, down, flat, limitDown, capped:limitDown>=100};
+}
 async function fetchKlines(secid,lmt){
-  const j=await jsonp(klineURL(secid,lmt));
-  return parseKlines(j&&j.data? j.data.klines : null);
+  try{
+    const j=await jsonp(klineURL(secid,lmt));
+    const ks=parseKlines(j&&j.data? j.data.klines : null);
+    if(ks.length) return ks;
+    throw new Error('eastmoney empty');
+  }catch(e){
+    return fetchKlinesTencent(secid,lmt);
+  }
 }
 async function fetchQuotes(){
-  const secids='1.000001,0.399001,0.399006,1.000688,90.BK0475,90.BK0428';
-  const url='https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&invt=2&ut='+UT+
-    '&fields=f2,f3,f4,f6,f12,f13,f14,f104,f105,f106&secids='+secids;
-  const j=await jsonp(url);
-  const diff=(j&&j.data&&j.data.diff)||[];
-  const by={};
-  diff.forEach(d=>{ by[d.f12]=d; });
-  return by;
+  try{
+    const secids='1.000001,0.399001,0.399006,1.000688,90.BK0475,90.BK0428';
+    const url='https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&invt=2&ut='+UT+
+      '&fields=f2,f3,f4,f6,f12,f13,f14,f104,f105,f106&secids='+secids;
+    const j=await jsonp(url);
+    const diff=(j&&j.data&&j.data.diff)||[];
+    const by={};
+    diff.forEach(d=>{ by[d.f12]=d; });
+    if(!by['000001']) throw new Error('eastmoney empty');
+    return by;
+  }catch(e){
+    return fetchQuotesTencent();
+  }
 }
 async function fetchLimitDown(){
   const fs='m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23';
@@ -523,6 +614,13 @@ async function main(){
       up: (sh&&sz&&typeof sh.f104==='number'&&typeof sz.f104==='number')? sh.f104+sz.f104:null,
       down: (sh&&sz&&typeof sh.f105==='number'&&typeof sz.f105==='number')? sh.f105+sz.f105:null
     };
+    if(q3.up==null || !settled.limitDown){
+      try{
+        const b=await fetchBreadthSina();
+        if(q3.up==null){ q3.up=b.up; q3.down=b.down; }
+        if(!settled.limitDown) settled.limitDown={count:b.limitDown, capped:b.capped};
+      }catch(e){ /* 备用源也失败则保持数据缺失标注 */ }
+    }
     s3=signalDefensive(q3,settled.bankK,settled.powerK,settled.shK,
                        settled.limitDown?settled.limitDown.count:null,CONFIG);
   }
