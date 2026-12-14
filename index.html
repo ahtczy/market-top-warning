@@ -602,7 +602,7 @@ function renderEarnings(earn){
     else if(e.outOfWindow) verdict='<span style="color:var(--dim)">—</span>';
     else verdict='<span style="color:var(--amber)">待反应</span>';
     return '<tr><td>'+x.name+'<span class="tag">'+x.code+'</span></td>'+
-      '<td class="num">'+e.noticeDate.slice(5)+'</td>'+
+      '<td class="num">'+e.noticeDate.slice(2)+'</td>'+
       '<td>'+reportLabel(e.reportDate)+(e.type||'预告')+'</td>'+
       '<td class="num">'+amp+'</td>'+
       '<td class="num '+clsFrac(e.chg)+'">'+(e.reactionDate? fmtPct(e.chg,1) : '—')+'</td>'+
@@ -740,10 +740,11 @@ async function main(){
     limitDown: fetchLimitDown(),
     margin: fetchMargin(),
     leaders: Promise.all(LEADERS.map(async L=>{
-      const [klines, forecast]=await Promise.all([
+      const [klines0, forecast]=await Promise.all([
         fetchKlines(L.secid,260).catch(()=>[]),
         fetchForecast(L.code).then(n=>({notices:n,ok:true})).catch(()=>({notices:[],ok:false}))
       ]);
+      const klines=klines0.length? klines0 : await fetchKlines(L.secid,260).catch(()=>[]);
       return {...L, klines, notices:forecast.notices, forecastOk:forecast.ok};
     }))
   };
