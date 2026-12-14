@@ -117,7 +117,7 @@
 </section>
 
 <section>
-  <h2>业绩预告兑现监控<span class="note">利好预告次日大跌 = 利好兑现反杀 · 反应日在近 10 个交易日内计入信号①</span></h2>
+  <h2>业绩兑现监控<span class="note">预告或财报利好次日大跌 = 利好兑现反杀 · 反应日在近 10 个交易日内计入信号①</span></h2>
   <div id="earnings"><div class="loading">加载中…</div></div>
 </section>
 
@@ -524,6 +524,7 @@ async function fetchForecast(code){
   if(parent.length) rows=parent;
   const seen=new Set();
   return rows.map(r=>({
+    kind:'forecast',
     noticeDate:String(r.NOTICE_DATE||'').slice(0,10),
     reportDate:String(r.REPORT_DATE||'').slice(0,10),
     type:r.PREDICT_TYPE||'',
@@ -533,6 +534,26 @@ async function fetchForecast(code){
     if(!r.noticeDate || seen.has(r.noticeDate)) return false;
     seen.add(r.noticeDate); return true;
   });
+}
+/* 正式财报（季报/年报）披露事件：没发预告的龙头按财报口径监控 */
+async function fetchReports(code){
+  const filter=encodeURIComponent('(SECURITY_CODE='+code+')');
+  const url='https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_F10_FINANCE_MAINFINADATA'+
+    '&columns=SECURITY_CODE,NOTICE_DATE,REPORT_DATE,REPORT_TYPE,PARENTNETPROFITTZ'+
+    '&filter='+filter+
+    '&sortColumns=REPORT_DATE&sortTypes=-1&pageSize=6&pageNumber=1&source=WEB&client=WEB';
+  const j=await fetchDatacenter(url);
+  const rows=(j&&j.result&&j.result.data)||[];
+  return rows.map(r=>{
+    const amp=(r.PARENTNETPROFITTZ==null||r.PARENTNETPROFITTZ==='')? null : +r.PARENTNETPROFITTZ;
+    return {
+      kind:'report',
+      noticeDate:String(r.NOTICE_DATE||'').slice(0,10),
+      reportDate:String(r.REPORT_DATE||'').slice(0,10),
+      type:(amp!=null && amp<0)? '净利下降' : '净利增长',
+      ampLower:amp, ampUpper:amp
+    };
+  }).filter(r=>r.noticeDate);
 }
 function nowCST(){
   const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',
@@ -588,14 +609,15 @@ function reportLabel(reportDate){
 }
 function renderEarnings(earn){
   if(!earn||!earn.valid){
-    $('earnings').innerHTML='<div class="loading">业绩预告数据获取失败（东财数据中心），信号①暂按形态判定</div>';
+    $('earnings').innerHTML='<div class="loading">业绩数据获取失败（东财数据中心），信号①暂按形态判定</div>';
     return;
   }
   const rows=earn.rows.map(x=>{
     const e=x.latest;
     if(!e) return '<tr><td>'+x.name+'<span class="tag">'+x.code+'</span></td>'+
-      '<td colspan="5" style="color:var(--dim)">近期无业绩预告</td></tr>';
+      '<td colspan="5" style="color:var(--dim)">近期无业绩事件</td></tr>';
     const amp=(e.ampLower==null&&e.ampUpper==null)? '—' :
+      (e.ampLower!=null && e.ampLower===e.ampUpper)? Math.round(e.ampLower)+'%' :
       ((e.ampLower==null?'—':Math.round(e.ampLower)+'%')+' ~ '+(e.ampUpper==null?'—':Math.round(e.ampUpper)+'%'));
     let verdict;
     if(e.confirmed && e.daysAgo!=null && e.daysAgo<CONFIG.earnLookbackDays)
@@ -608,13 +630,13 @@ function renderEarnings(earn){
     else verdict='<span style="color:var(--amber)">待反应</span>';
     return '<tr><td>'+x.name+'<span class="tag">'+x.code+'</span></td>'+
       '<td class="num">'+e.noticeDate.slice(2)+'</td>'+
-      '<td>'+reportLabel(e.reportDate)+(e.type||'预告')+'</td>'+
+      '<td>'+reportLabel(e.reportDate)+(e.kind==='report'?'财报':(e.type||'预告'))+'</td>'+
       '<td class="num">'+amp+'</td>'+
       '<td class="num '+clsFrac(e.chg)+'">'+(e.reactionDate? fmtPct(e.chg,1) : '—')+'</td>'+
       '<td>'+verdict+'</td></tr>';
   }).join('');
-  $('earnings').innerHTML='<table><tr><th>龙头</th><th>公告日</th><th>预告</th><th>净利增幅</th><th>次日涨跌</th><th>判定</th></tr>'+rows+'</table>'+
-    '<div class="legend">次日 = 公告日之后首个交易日；利好型预告次日收跌 ≥3% 记为利好兑现反杀（小跌不计），近 10 个交易日内 ≥2 只触发信号①。</div>';
+  $('earnings').innerHTML='<table><tr><th>龙头</th><th>公告日</th><th>事件</th><th>净利增幅</th><th>次日涨跌</th><th>判定</th></tr>'+rows+'</table>'+
+    '<div class="legend">每只龙头显示最近一次业绩事件：发了预告按预告，没发按正式季报/年报披露日；净利增幅为归母净利润同比。次日 = 公告日之后首个交易日，利好次日收跌 ≥3% 记为利好兑现反杀（小跌不计），近 10 个交易日内 ≥2 只触发信号①。</div>';
 }
 function renderSig2(r){
   if(!r||!r.valid){ setSig('sig2','err','数据缺失','<div class="loading">指数日K获取失败，无法判定</div>'); return; }
@@ -747,7 +769,13 @@ async function main(){
     leaders: Promise.all(LEADERS.map(async L=>{
       const [klines0, forecast]=await Promise.all([
         fetchKlines(L.secid,260).catch(()=>[]),
-        fetchForecast(L.code).then(n=>({notices:n,ok:true})).catch(()=>({notices:[],ok:false}))
+        Promise.all([
+          fetchForecast(L.code).catch(()=>null),
+          fetchReports(L.code).catch(()=>null)
+        ]).then(([fc,rp])=>({
+          notices:[...(fc||[]),...(rp||[])].sort((a,b)=>b.noticeDate.localeCompare(a.noticeDate)),
+          ok: fc!=null || rp!=null
+        }))
       ]);
       let klines=klines0;
       if(klines.length<60){
