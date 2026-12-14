@@ -478,12 +478,28 @@ async function fetchLimitDown(){
   let n=0; diff.forEach(d=>{ if(typeof d.f3==='number'&&d.f3<=-9.5) n++; });
   return {count:n, capped:n>=100};
 }
+/* 东财数据中心：只认 callback 参数（cb 会被忽略、返回裸 JSON，JSONP 必然等满超时）；
+   且接口带 Access-Control-Allow-Origin:*，优先 fetch 直连，失败再退 JSONP，各重试一次 */
+async function fetchDatacenter(url){
+  let lastErr;
+  for(let attempt=0; attempt<2; attempt++){
+    try{
+      const ctl=new AbortController();
+      const timer=setTimeout(()=>ctl.abort(),8000);
+      const r=await fetch(url,{signal:ctl.signal,cache:'no-store'});
+      clearTimeout(timer);
+      if(!r.ok) throw new Error('http '+r.status);
+      return await r.json();
+    }catch(e){ lastErr=e; }
+    try{ return await jsonp(url,'callback'); }
+    catch(e){ lastErr=e; }
+  }
+  throw lastErr||new Error('datacenter failed');
+}
 async function fetchMargin(){
   const url='https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPTA_RZRQ_LSHJ'+
     '&columns=DIM_DATE,RZYE,RZMRE&sortColumns=DIM_DATE&sortTypes=-1&pageSize=40&pageNumber=1&source=WEB&client=WEB';
-  let j;
-  try{ j=await jsonp(url,'cb'); }
-  catch(e){ j=await jsonp(url,'callback'); }
+  const j=await fetchDatacenter(url);
   const rows=(j&&j.result&&j.result.data)||[];
   return rows.map(r=>({date:String(r.DIM_DATE).slice(0,10), rzbuy:+r.RZMRE, rzye:+r.RZYE}))
              .filter(r=>r.date&&isFinite(r.rzbuy)&&r.rzbuy>0);
@@ -496,9 +512,7 @@ async function fetchForecast(code){
     '&columns=SECURITY_CODE,NOTICE_DATE,REPORT_DATE,PREDICT_TYPE,PREDICT_FINANCE,ADD_AMP_LOWER,ADD_AMP_UPPER'+
     '&filter='+filter+
     '&sortColumns=NOTICE_DATE&sortTypes=-1&pageSize=10&pageNumber=1&source=WEB&client=WEB';
-  let j;
-  try{ j=await jsonp(url,'cb'); }
-  catch(e){ j=await jsonp(url,'callback'); }
+  const j=await fetchDatacenter(url);
   let rows=(j&&j.result&&j.result.data)||[];
   // 同一次预告有多行（归母净利/扣非/营收等），只留归母净利润口径
   const parent=rows.filter(r=>String(r.PREDICT_FINANCE||'').includes('归属于上市公司股东的净利润'));
