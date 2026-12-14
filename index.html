@@ -55,12 +55,12 @@
   section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px}
   section h2{font-size:15px;margin-bottom:10px}
   section h2 .note{font-size:12px;color:var(--dim);font-weight:400;margin-left:6px}
-  table{width:100%;border-collapse:collapse;font-size:13px}
-  th{color:var(--dim);font-weight:500;text-align:right;padding:5px 4px;border-bottom:1px solid var(--line)}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th{color:var(--dim);font-weight:500;text-align:right;padding:5px 3px;border-bottom:1px solid var(--line);white-space:nowrap}
   th:first-child{text-align:left}
-  td{text-align:right;padding:6px 4px;border-bottom:1px solid rgba(38,47,61,.5)}
+  td{text-align:right;padding:6px 3px;border-bottom:1px solid rgba(38,47,61,.5);white-space:nowrap}
   td:first-child{text-align:left}
-  td .tag{color:var(--dim);font-size:11px;margin-left:5px}
+  td .tag{display:block;color:var(--dim);font-size:11px;margin-top:1px}
   .hit{color:var(--red);font-weight:700}
   .chart{width:100%;height:auto;display:block}
   .legend{font-size:12px;color:var(--mut);margin-top:4px}
@@ -595,8 +595,9 @@ function renderEarnings(earn){
     let verdict;
     if(e.confirmed && e.daysAgo!=null && e.daysAgo<CONFIG.earnLookbackDays)
       verdict='<span class="hit">🔴 利好兑现反杀</span>';
-    else if(e.confirmed) verdict='<span style="color:var(--amber)">利好兑现（已过窗口）</span>';
-    else if(!e.good) verdict='<span style="color:var(--dim)">利空/中性预告</span>';
+    else if(e.confirmed) verdict='<span style="color:var(--amber)">兑现·已过窗口</span>';
+    else if(!e.good) verdict='<span style="color:var(--dim)">利空/中性</span>';
+    else if(e.reactionDate && e.chg<0) verdict='<span style="color:var(--amber)">小跌·未达线</span>';
     else if(e.reactionDate) verdict='<span style="color:var(--green)">利好未跌</span>';
     else if(e.outOfWindow) verdict='<span style="color:var(--dim)">—</span>';
     else verdict='<span style="color:var(--amber)">待反应</span>';
@@ -608,7 +609,7 @@ function renderEarnings(earn){
       '<td>'+verdict+'</td></tr>';
   }).join('');
   $('earnings').innerHTML='<table><tr><th>龙头</th><th>公告日</th><th>预告</th><th>净利增幅</th><th>次日涨跌</th><th>判定</th></tr>'+rows+'</table>'+
-    '<div class="legend">次日 = 公告日之后首个交易日；利好型预告次日收跌 ≥3% 记为利好兑现反杀，近 10 个交易日内 ≥2 只触发信号①。</div>';
+    '<div class="legend">次日 = 公告日之后首个交易日；利好型预告次日收跌 ≥3% 记为利好兑现反杀（小跌不计），近 10 个交易日内 ≥2 只触发信号①。</div>';
 }
 function renderSig2(r){
   if(!r||!r.valid){ setSig('sig2','err','数据缺失','<div class="loading">指数日K获取失败，无法判定</div>'); return; }
