@@ -445,14 +445,19 @@ async function fetchBreadthSina(){
   return {up, down, flat, limitDown, capped:limitDown>=100};
 }
 async function fetchKlines(secid,lmt){
+  let ks=[];
   try{
     const j=await jsonp(klineURL(secid,lmt));
-    const ks=parseKlines(j&&j.data? j.data.klines : null);
-    if(ks.length) return ks;
-    throw new Error('eastmoney empty');
-  }catch(e){
-    return fetchKlinesTencent(secid,lmt);
-  }
+    ks=parseKlines(j&&j.data? j.data.klines : null);
+  }catch(e){ ks=[]; }
+  if(ks.length>=Math.min(60,lmt)) return ks;
+  // 东财返回过短（偶发截断）时用腾讯补，取更长的一份
+  try{
+    const tk=await fetchKlinesTencent(secid,lmt);
+    if(tk.length>ks.length) return tk;
+  }catch(e){}
+  if(ks.length) return ks;
+  throw new Error('klines empty '+secid);
 }
 async function fetchQuotes(){
   try{
@@ -744,7 +749,11 @@ async function main(){
         fetchKlines(L.secid,260).catch(()=>[]),
         fetchForecast(L.code).then(n=>({notices:n,ok:true})).catch(()=>({notices:[],ok:false}))
       ]);
-      const klines=klines0.length? klines0 : await fetchKlines(L.secid,260).catch(()=>[]);
+      let klines=klines0;
+      if(klines.length<60){
+        const retry=await fetchKlines(L.secid,260).catch(()=>[]);
+        if(retry.length>klines.length) klines=retry;
+      }
       return {...L, klines, notices:forecast.notices, forecastOk:forecast.ok};
     }))
   };
