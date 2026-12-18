@@ -138,6 +138,11 @@
 </section>
 
 <section>
+  <h2>抄底指标<span class="note">杠杆出清 / 地量 / 恐慌 / 护盘 · 触发越多越接近底部区</span></h2>
+  <div id="bottom"><div class="loading">加载中…</div></div>
+</section>
+
+<section>
   <h2>离场清单（规则原文）</h2>
   <div class="rules">
     一轮大涨行情里不用猜顶，同时满足以下 <b>3 条中的任意 2 条</b>，直接左侧止盈离场：<br>
@@ -328,6 +333,53 @@ function signalDefensive(q, bankK, powerK, shK, limitDown, cfg){
                 (upRatio!=null||limitDown!=null);
   return {valid, todayStrong, trendStrong, defensiveStrong, relBank, relPower,
           upRatio, breadthWeak, triggered: valid&&defensiveStrong&&breadthWeak};
+}
+/* 抄底信号：marginRows=[{date,rzye,rzrqye}]倒序；amtSeries=[{date,amt}]正序；
+   q3涨跌幅百分数；ld近跌停家数。标签只陈述数值所在区间。 */
+function bottomSignals(marginRows, amtSeries, q3, ld, cfg){
+  const out={valid:false, items:[]};
+  if(marginRows&&marginRows.length>=20){
+    const latest=marginRows[0];
+    let peak=marginRows[0]; marginRows.forEach(r=>{ if(r.rzrqye>peak.rzrqye) peak=r; });
+    const dd=peak.rzrqye>0? 1-latest.rzrqye/peak.rzrqye : 0;
+    out.items.push({name:'两融余额较峰值回落', value:(dd*100).toFixed(1)+'%',
+      detail:'最新 '+latest.date+' 两融 '+(latest.rzrqye/1e12).toFixed(2)+' 万亿 · 峰值 '+peak.date+' '+(peak.rzrqye/1e12).toFixed(2)+' 万亿（近250日，T+1）',
+      hit: dd>=0.20, label: dd>=0.25?'杠杆大幅出清（≥25%）':(dd>=0.20?'杠杆明显出清（≥20%）':(dd>=0.10?'杠杆回落中（10%–20%）':'杠杆未明显出清（<10%）'))});
+  }
+  if(amtSeries&&amtSeries.length>=20){
+    const amts=amtSeries.map(d=>d.amt).slice().sort((a,b)=>a-b);
+    const median=amts[Math.floor(amts.length/2)];
+    const latest=amtSeries[amtSeries.length-1];
+    const ratio=median>0? latest.amt/median : null;
+    out.items.push({name:'成交额地量', value:fmtAmt(latest.amt),
+      detail:latest.date+' 两市成交额为近60日中位数 '+(median/1e12).toFixed(2)+' 万亿的 '+(ratio*100).toFixed(0)+'%',
+      hit: ratio!=null&&ratio<=0.70,
+      label: ratio<=0.60?'地量（≤中位数60%）':(ratio<=0.70?'明显缩量（≤中位数70%）':(ratio<=0.85?'缩量（中位数70%–85%）':'量能未缩至地量（>中位数85%）'))});
+  }
+  if(ld!=null){
+    out.items.push({name:'近跌停家数', value:ld.count+(ld.capped?'+':'')+' 家',
+      detail:'跌幅 ≤-9.5% 家数（沪深两市）',
+      hit: ld.count>=50,
+      label: ld.count>=100?'恐慌抛售（≥100家）':(ld.count>=50?'恐慌明显（50–99家）':(ld.count>=20?'跌停偏多（20–49家）':'跌停不多（<20家）'))});
+  }
+  if(q3&&q3.shChg!=null&&(q3.bankChg!=null||q3.powerChg!=null)){
+    const def=Math.max(q3.bankChg==null?-99:q3.bankChg, q3.powerChg==null?-99:q3.powerChg);
+    const guard=q3.shChg<0&&def>0;
+    out.items.push({name:'银行/电力护盘', value:'银行 '+fmtPt(q3.bankChg)+' · 电力 '+fmtPt(q3.powerChg),
+      detail:'上证 '+fmtPt(q3.shChg)+' 当日防御板块涨跌',
+      hit: guard,
+      label: guard?'上证下跌而防御收红（护盘）':(q3.shChg<0?'上证下跌，防御未收红':'上证未下跌，无护盘情形')});
+  }
+  if(q3&&q3.up!=null&&q3.down!=null&&(q3.up+q3.down)>0){
+    const upRatio=q3.up/(q3.up+q3.down);
+    out.items.push({name:'上涨占比', value:(upRatio*100).toFixed(1)+'%',
+      detail:'上涨 '+q3.up+' / 下跌 '+q3.down+' 家',
+      hit: upRatio<0.15,
+      label: upRatio<0.10?'极度普跌（<10%）':(upRatio<0.15?'普跌（10%–15%）':(upRatio<0.25?'跌多涨少（15%–25%）':'未普跌（≥25%）'))});
+  }
+  out.valid=out.items.length>=3;
+  out.hitCount=out.items.filter(i=>i.hit).length;
+  return out;
 }
 /*PURE-END*/
 
@@ -733,6 +785,18 @@ function renderMargin(rows, amtByDate){
     kv('占比距峰值回落', (offPeak*100).toFixed(1)+'%', offPeak>=0.25?'bad':'good')+
     '<div class="rules" style="margin-top:6px">杠杆退潮参考：融资买入占比与成交额同步见顶回落，是量能信号的确认项；占比距峰值回落 ≥25% 视为杠杆明显退潮。</div>';
 }
+function renderBottom(b){
+  const guarantee=kv('两融平均担保比例','247.05%（2026-11-23 公开口径）')+
+    '<div class="rules" style="margin:2px 0 8px">危险区 230%–240%：跌入该区部分账户将被迫平仓、易现踩踏，也是国家队入场护盘区；240%–250% 为警戒区。该指标无公开日频接口（Wind/券商研报口径），上为最近公开值，非实时，勿当当日数。</div>';
+  if(!b||!b.valid){ $('bottom').innerHTML=guarantee+'<div class="loading">其余抄底数据获取失败</div>'; return; }
+  const rows=b.items.map(i=>kv(i.name+' · '+i.label, i.value, i.hit?'good':'')+
+    '<div class="legend" style="margin:-2px 0 6px">'+i.detail+'</div>').join('');
+  const verdict=b.hitCount>=3?'抄底信号密集（'+b.hitCount+'/'+b.items.length+'），接近底部区':
+    (b.hitCount===2?'抄底信号出现（2/'+b.items.length+'），底部区临近':
+    (b.hitCount===1?'仅 1 项抄底信号，未成底部区':'无抄底信号，未到抄底区'));
+  $('bottom').innerHTML=guarantee+rows+
+    '<div class="rules" style="margin-top:6px"><b>'+verdict+'</b>。抄底信号只说明恐慌/出清程度，不保证不再跌。</div>';
+}
 function renderVerdict(sigs){
   const valid=sigs.filter(s=>s&&s.valid);
   const trig=valid.filter(s=>s.triggered).length;
@@ -766,6 +830,10 @@ async function main(){
     powerK: fetchKlines('90.BK0428',30),
     limitDown: fetchLimitDown(),
     margin: fetchMargin(),
+    marginLong: fetchDatacenter('https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPTA_RZRQ_LSHJ'+
+      '&columns=DIM_DATE,RZYE,RZRQYE&sortColumns=DIM_DATE&sortTypes=-1&pageSize=250&pageNumber=1&source=WEB&client=WEB')
+      .then(j=>(((j&&j.result&&j.result.data)||[]).map(r=>({date:String(r.DIM_DATE).slice(0,10),
+        rzye:+r.RZYE, rzrqye:+r.RZRQYE})).filter(r=>r.date&&r.rzrqye>0))),
     leaders: Promise.all(LEADERS.map(async L=>{
       const [klines0, forecast]=await Promise.all([
         fetchKlines(L.secid,260).catch(()=>[]),
@@ -821,6 +889,7 @@ async function main(){
   const amtByDate={};
   if(s2.valid) s2.series.forEach(d=>{ amtByDate[d.date]=d.amt; });
   renderMargin(settled.margin,amtByDate);
+  renderBottom(bottomSignals(settled.marginLong, s2.valid?s2.series:null, q3, settled.limitDown, CONFIG));
   renderVerdict([s1,s2,s3]);
   $('clock').textContent='更新于 '+nowCST().text+(s2.intraday?' · 盘中':'');
   running=false;
