@@ -24,7 +24,7 @@
     radial-gradient(1px 1px at 46% 18%,#fff8,transparent),radial-gradient(1px 1px at 24% 38%,#fff5,transparent),
     radial-gradient(1.5px 1.5px at 55% 6%,#fff9,transparent),radial-gradient(1px 1px at 84% 52%,#fff6,transparent),
     radial-gradient(1px 1px at 16% 60%,#fff5,transparent),radial-gradient(1px 1px at 70% 64%,#fff4,transparent)}
-  .earth{position:absolute;left:50%;top:52vh;width:190vmax;height:190vmax;transform:translateX(-50%);border-radius:50%;
+  .earth{position:absolute;left:50%;top:60vh;width:190vmax;height:190vmax;transform:translateX(-50%);border-radius:50%;
     background:
       radial-gradient(600px 200px at 30% 2%,rgba(255,190,80,.20),transparent 70%),
       radial-gradient(500px 180px at 68% 2%,rgba(255,190,80,.16),transparent 70%),
@@ -254,15 +254,20 @@ function locate(){
 }
 
 /* ---------- 计数服务 ---------- */
+function fetchT(url){
+  var c=("AbortController" in window)?new AbortController():null;
+  var t=c?setTimeout(function(){c.abort()},7000):null;
+  return fetch(url,{cache:"no-store",signal:c?c.signal:undefined}).then(function(r){clearTimeout(t);return r},function(e){clearTimeout(t);throw e});
+}
 function getKey(key){
-  return fetch(API+"/get/"+NS+"/"+P+key,{cache:"no-store"}).then(function(r){
+  return fetchT(API+"/get/"+NS+"/"+P+key).then(function(r){
     if(r.status===404)return 0;
     if(!r.ok)throw new Error(r.status);
     return r.json().then(function(d){return d.value||0});
   });
 }
 function hitKey(key){
-  return fetch(API+"/hit/"+NS+"/"+P+key,{cache:"no-store"}).then(function(r){
+  return fetchT(API+"/hit/"+NS+"/"+P+key).then(function(r){
     if(!r.ok)throw new Error(r.status);
     return r.json().then(function(d){return d.value||0});
   });
@@ -273,10 +278,10 @@ function getBatch(keys,onEach){
   var i=0;
   function next(){
     if(i>=keys.length)return Promise.resolve();
-    var slice=keys.slice(i,i+12);i+=12;
+    var slice=keys.slice(i,i+26);i+=26;
     return Promise.all(slice.map(function(k){
       return getKey(k).then(function(v){onEach(k,v)}).catch(function(){});
-    })).then(function(){return i<keys.length?sleep(4200).then(next):null});
+    })).then(function(){return i<keys.length?sleep(9000).then(next):null});
   }
   return next();
 }
@@ -304,7 +309,8 @@ function renderBoard(){
 function refreshStats(){
   var regions=0;
   ["prov","world"].forEach(function(k){Object.keys(counts[k]).forEach(function(key){if(counts[k][key]>0)regions++})});
-  $("statRegions").textContent=regions||"—";
+  var anyLoaded=Object.keys(counts.prov).length+Object.keys(counts.world).length>0;
+  $("statRegions").textContent=anyLoaded?regions:"—";
 }
 function refreshMine(){
   if(!region)return;
@@ -314,12 +320,13 @@ function refreshMine(){
   pill.style.display="inline-block";
   pill.innerHTML=(region.kind==="world"?flag(region.key.slice(1))+" ":"")+region.name+" 已有 <b>"+cnt+"</b> 票";
 }
+function saveCache(){try{localStorage.setItem("rate2026cn-counts",JSON.stringify(counts))}catch(e){}}
 function loadAll(){
   getKey("total").then(function(v){$("statTotal").textContent=v}).catch(function(){});
   var provKeys=PROV.map(function(p){return "p"+p[0]});
   var worldKeys=COUNTRIES.map(function(c){return "c"+c[0]});
-  getBatch(provKeys,function(k,v){counts.prov[k]=v;if(tab==="prov")renderBoard();refreshStats();refreshMine()})
-  .then(function(){return getBatch(worldKeys,function(k,v){counts.world[k]=v;if(tab==="world")renderBoard();refreshStats();refreshMine()})});
+  getBatch(provKeys,function(k,v){counts.prov[k]=v;if(tab==="prov")renderBoard();refreshStats();refreshMine();saveCache()})
+  .then(function(){return sleep(9000)}).then(function(){return getBatch(worldKeys,function(k,v){counts.world[k]=v;if(tab==="world")renderBoard();refreshStats();refreshMine();saveCache()})});
 }
 Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(t){
   t.onclick=function(){
@@ -394,6 +401,7 @@ $("shareBtn").onclick=function(){
   else toast("复制地址栏链接分享给朋友吧");
 };
 
+try{var cached=JSON.parse(localStorage.getItem("rate2026cn-counts")||"null");if(cached&&cached.prov){counts=cached;renderBoard();refreshStats()}}catch(e){}
 locate();loadAll();tick();showVoted();updateSubmit();
 setInterval(loadAll,60000);
 })();
