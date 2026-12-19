@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rate2026 中国版 — 你的2026，过得怎么样？</title>
+<meta name="description" content="一省一票，给自己的2026打个分。国内按省份、海外按国家归票，2027年1月1日揭晓全国平均分。">
+<meta property="og:title" content="你的2026，过得怎么样？">
+<meta property="og:description" content="1到5分，给这一年打个分。看看你所在的省份有多少人参与。">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  :root{
+    --bg:#05050f;--card:rgba(20,20,44,.72);--line:rgba(255,255,255,.14);
+    --txt:#fff;--sub:#a8a8c0;--vio:#7c5cfc;--vio2:#9b7bff;--lav:#b7a6ff;--pink:#e879c6;--blue:#4d7cfe;
+  }
+  html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;overflow-x:hidden;min-height:100vh}
+  /* 星空 + 地球弧线 */
+  .sky{position:fixed;inset:0;z-index:0;background:radial-gradient(1200px 700px at 50% -10%,#141436 0%,#07071a 55%,#02020a 100%)}
+  .stars{position:absolute;inset:0;background-image:
+    radial-gradient(1px 1px at 12% 22%,#fff9,transparent),radial-gradient(1.5px 1.5px at 78% 14%,#fff8,transparent),
+    radial-gradient(1px 1px at 34% 8%,#fffc,transparent),radial-gradient(1px 1px at 62% 30%,#fff7,transparent),
+    radial-gradient(1.5px 1.5px at 90% 38%,#fff9,transparent),radial-gradient(1px 1px at 5% 46%,#fff6,transparent),
+    radial-gradient(1px 1px at 46% 18%,#fff8,transparent),radial-gradient(1px 1px at 24% 38%,#fff5,transparent),
+    radial-gradient(1.5px 1.5px at 55% 6%,#fff9,transparent),radial-gradient(1px 1px at 84% 52%,#fff6,transparent),
+    radial-gradient(1px 1px at 16% 60%,#fff5,transparent),radial-gradient(1px 1px at 70% 64%,#fff4,transparent)}
+  .earth{position:absolute;left:50%;top:52vh;width:190vmax;height:190vmax;transform:translateX(-50%);border-radius:50%;
+    background:
+      radial-gradient(600px 200px at 30% 2%,rgba(255,190,80,.20),transparent 70%),
+      radial-gradient(500px 180px at 68% 2%,rgba(255,190,80,.16),transparent 70%),
+      radial-gradient(closest-side,#0a1030 78%,#0d1b4d 92%,#123 100%);
+    box-shadow:0 -2px 0 1px rgba(120,160,255,.85),0 -14px 44px 6px rgba(77,124,254,.45),0 -40px 120px 20px rgba(124,92,252,.28)}
+  .wrap{position:relative;z-index:1;max-width:900px;margin:0 auto;padding:0 20px 70px}
+  header{display:flex;justify-content:space-between;align-items:center;padding:20px 0}
+  .logo{font-size:21px;font-weight:800;letter-spacing:-.02em;display:flex;gap:9px;align-items:center}
+  .logo .globe{width:26px;height:26px;border:2px solid var(--vio2);border-radius:50%;position:relative}
+  .logo .globe::before{content:"";position:absolute;inset:2px 8px;border:1.5px solid var(--vio2);border-radius:50%}
+  .logo .globe::after{content:"";position:absolute;left:0;right:0;top:50%;height:1.5px;background:var(--vio2)}
+  .logo b{background:linear-gradient(90deg,var(--lav),var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .logo small{font-size:12px;color:var(--sub);font-weight:600;margin-left:2px}
+  .hbtns{display:flex;gap:10px}
+  .hbtn{border:1px solid var(--line);background:rgba(20,20,44,.6);color:#fff;border-radius:999px;padding:8px 16px;font-size:14px;font-weight:600;cursor:pointer;backdrop-filter:blur(8px)}
+  .hbtn:active{transform:scale(.97)}
+  .eyebrow{text-align:center;color:var(--lav);font-size:12px;letter-spacing:.32em;font-weight:700;margin:56px 0 18px}
+  .eyebrow::before,.eyebrow::after{content:"";display:inline-block;width:34px;height:1px;background:linear-gradient(90deg,transparent,var(--vio2));vertical-align:middle;margin:0 14px}
+  .eyebrow::after{background:linear-gradient(90deg,var(--vio2),transparent)}
+  h1{text-align:center;font-size:clamp(38px,7.5vw,68px);font-weight:800;letter-spacing:-.02em;line-height:1.15}
+  h1 .grad{background:linear-gradient(92deg,var(--vio2),var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{text-align:center;color:var(--sub);margin:16px 0 40px;font-size:16px}
+  .cards{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 6px 18px;text-align:center;cursor:pointer;position:relative;backdrop-filter:blur(10px);transition:transform .18s,border-color .18s,box-shadow .18s,background .18s;user-select:none}
+  .card .num{position:absolute;top:10px;left:13px;font-size:12px;color:#cfcfe4;font-weight:700}
+  .card .face{font-size:54px;line-height:1.25;display:block}
+  .card .lab{font-size:15px;font-weight:700;margin-top:8px}
+  .card:hover{transform:translateY(-4px);border-color:rgba(183,166,255,.85);box-shadow:0 10px 34px rgba(124,92,252,.35)}
+  .card.sel{border-color:var(--vio2);background:rgba(70,50,150,.55);box-shadow:0 0 0 1px var(--vio2),0 12px 40px rgba(124,92,252,.55);transform:translateY(-4px)}
+  .card.dim{opacity:.55}
+  .from{text-align:center;margin:26px 0 6px;color:var(--sub);font-size:15px}
+  .from b{color:#fff}
+  .from .pin{color:var(--vio2)}
+  .manual{display:none;text-align:center;margin-top:10px}
+  .manual select{background:#14142c;color:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:15px}
+  .submit{display:block;margin:24px auto 0;width:min(380px,100%);height:54px;border:none;border-radius:999px;cursor:pointer;
+    background:linear-gradient(92deg,var(--vio),#6a4df0);color:#fff;font-size:17px;font-weight:700;box-shadow:0 10px 36px rgba(124,92,252,.5);transition:transform .15s,opacity .15s}
+  .submit:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+  .submit:not(:disabled):active{transform:scale(.98)}
+  .voted-note{text-align:center;color:var(--lav);margin-top:16px;font-size:15px;display:none}
+  .stats{margin:44px auto 0;background:var(--card);border:1px solid var(--line);border-radius:20px;display:grid;grid-template-columns:1fr 1fr 1.3fr;backdrop-filter:blur(10px);overflow:hidden}
+  .stat{padding:22px 10px;text-align:center}
+  .stat+.stat{border-left:1px solid rgba(255,255,255,.08)}
+  .stat .v{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}
+  .stat .v small{font-size:14px;color:var(--sub);font-weight:600}
+  .stat .k{color:var(--sub);font-size:13px;margin-top:5px}
+  .reveal-line{text-align:center;color:var(--sub);font-size:14px;margin:16px 0 0}
+  .result{display:none;margin:44px auto 0;background:var(--card);border:1px solid rgba(155,123,255,.5);border-radius:20px;padding:28px;backdrop-filter:blur(10px)}
+  .result h2{font-size:20px;margin-bottom:6px}
+  .result .avg{font-size:52px;font-weight:800;background:linear-gradient(92deg,var(--vio2),var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .dist{margin-top:18px;display:grid;gap:9px}
+  .dist .row{display:grid;grid-template-columns:86px 1fr 52px;align-items:center;gap:12px;font-size:14px;color:var(--sub)}
+  .dist .bar{height:10px;background:rgba(255,255,255,.07);border-radius:99px;overflow:hidden}
+  .dist .fill{height:100%;border-radius:99px;background:linear-gradient(90deg,var(--vio),var(--lav))}
+  .board{margin:56px auto 0;max-width:720px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:26px;backdrop-filter:blur(10px)}
+  .board h2{font-size:20px}
+  .board .bsub{color:var(--sub);font-size:13px;margin-top:4px}
+  .tabs{display:flex;gap:8px;margin:18px 0 6px}
+  .tab{border:1px solid var(--line);background:transparent;color:var(--sub);border-radius:999px;padding:7px 16px;font-size:14px;font-weight:600;cursor:pointer}
+  .tab.on{background:rgba(124,92,252,.3);color:#fff;border-color:var(--vio2)}
+  .mine{float:right;border:1px solid rgba(155,123,255,.55);border-radius:999px;padding:6px 14px;font-size:13px;color:var(--lav)}
+  .mine b{color:#fff}
+  .rows{margin-top:14px;display:grid;gap:6px}
+  .rowb{position:relative;padding:12px 14px 16px;border-radius:12px;display:flex;align-items:center;gap:12px}
+  .rowb.first{background:linear-gradient(92deg,rgba(124,92,252,.28),rgba(232,121,198,.12));border:1px solid rgba(155,123,255,.6)}
+  .rowb .rank{color:var(--sub);font-weight:700;width:22px;text-align:center}
+  .rowb .name{font-weight:700;font-size:15px;flex:1}
+  .rowb .cnt{font-weight:800;font-variant-numeric:tabular-nums}
+  .rowb .track{position:absolute;left:14px;right:14px;bottom:7px;height:4px;background:rgba(255,255,255,.06);border-radius:99px;overflow:hidden}
+  .rowb .fill{height:100%;background:linear-gradient(90deg,var(--vio),var(--lav));border-radius:99px;transition:width .6s}
+  .empty{color:var(--sub);text-align:center;padding:26px 0;font-size:14px}
+  .board-foot{text-align:center;color:var(--sub);font-size:13px;margin-top:18px}
+  footer{text-align:center;margin-top:90px;color:var(--sub);font-size:13px;line-height:2}
+  .toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%) translateY(20px);background:#1c1c3d;border:1px solid rgba(155,123,255,.6);color:#fff;padding:12px 22px;border-radius:999px;font-size:15px;opacity:0;pointer-events:none;transition:.3s;z-index:9;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+  .toast.show{opacity:1;transform:translateX(-50%)}
+  @media(max-width:640px){
+    .cards{gap:8px}.card{padding:16px 2px 13px;border-radius:14px}.card .face{font-size:36px}.card .lab{font-size:13px}
+    .stats{grid-template-columns:1fr 1fr}.stat:last-child{grid-column:1/-1;border-left:none;border-top:1px solid rgba(255,255,255,.08)}
+    .eyebrow{margin-top:36px;letter-spacing:.22em}
+    .board{padding:20px 16px}.mine{float:none;display:inline-block;margin-top:10px}
+  }
+</style>
+</head>
+<body>
+<div class="sky"><div class="stars"></div><div class="earth"></div></div>
+<div class="wrap">
+  <header>
+    <div class="logo"><span class="globe"></span><span>Rate<b>2026</b><small>中国版</small></span></div>
+    <div class="hbtns">
+      <button class="hbtn" id="shareBtn">↗ 分享</button>
+    </div>
+  </header>
+
+  <div class="eyebrow">一省一票 · 一年一次</div>
+  <h1>你的 <span class="grad">2026</span>，<br>过得怎么样？</h1>
+  <p class="sub">给这一年打个分，1 分糟透了，5 分太棒了。</p>
+
+  <div class="cards" id="cards" role="radiogroup" aria-label="给你的2026打分，1到5分"></div>
+
+  <p class="from"><span class="pin">◎</span> 你这一票将计入 <b id="regionName">定位中…</b></p>
+  <div class="manual" id="manual">
+    <span style="color:var(--sub);font-size:14px">没定位到，手动选一下：</span>
+    <select id="manualSel"></select>
+  </div>
+
+  <button class="submit" id="submitBtn" disabled>提交这一票 →</button>
+  <p class="voted-note" id="votedNote"></p>
+
+  <div class="stats">
+    <div class="stat"><div class="v" id="statTotal">—</div><div class="k">总票数</div></div>
+    <div class="stat"><div class="v" id="statRegions">—</div><div class="k">参与地区</div></div>
+    <div class="stat"><div class="v" id="statCount">—</div><div class="k" id="countLabel">距揭晓</div></div>
+  </div>
+  <p class="reveal-line">全国平均分将于 2027 年 1 月 1 日 00:00（北京时间）揭晓</p>
+
+  <section class="result" id="resultBox">
+    <h2>🎉 2026 全国平均分</h2>
+    <div class="avg" id="avgScore">—</div>
+    <div class="dist" id="distBox"></div>
+  </section>
+
+  <section class="board">
+    <span class="mine" id="minePill" style="display:none"></span>
+    <h2>参与榜 Top 10</h2>
+    <p class="bsub">按投票人数排名，看看哪个省最积极</p>
+    <div class="tabs">
+      <button class="tab on" data-tab="prov">中国省份</button>
+      <button class="tab" data-tab="world">海外国家</button>
+    </div>
+    <div class="rows" id="rows"><div class="empty">正在加载榜单…</div></div>
+    <p class="board-foot">票数每分钟刷新。喊上同省的朋友，别让你的省份垫底。</p>
+  </section>
+
+  <footer>
+    <div class="logo" style="justify-content:center;font-size:17px"><span class="globe" style="width:20px;height:20px"></span><span>Rate<b>2026</b><small>中国版</small></span></div>
+    <div>按 IP 所在地归票：国内计入省份，海外计入国家 · 每台设备限投一票</div>
+  </footer>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+"use strict";
+var NS="ahtczy-rate2026-cn", API="https://abacus.jasoncameron.dev", P="v1-";
+var REVEAL=new Date("2027-01-01T00:00:00+08:00").getTime();
+var FACES=[["😭","糟透了"],["😟","不太好"],["😐","一般般"],["😊","挺不错"],["🤩","太棒了"]];
+var PROV=[["BJ","北京"],["TJ","天津"],["HE","河北"],["SX","山西"],["NM","内蒙古"],["LN","辽宁"],["JL","吉林"],["HL","黑龙江"],["SH","上海"],["JS","江苏"],["ZJ","浙江"],["AH","安徽"],["FJ","福建"],["JX","江西"],["SD","山东"],["HA","河南"],["HB","湖北"],["HN","湖南"],["GD","广东"],["GX","广西"],["HI","海南"],["CQ","重庆"],["SC","四川"],["GZ","贵州"],["YN","云南"],["XZ","西藏"],["SN","陕西"],["GS","甘肃"],["QH","青海"],["NX","宁夏"],["XJ","新疆"],["TW","台湾"],["HK","香港"],["MO","澳门"]];
+var PROV_NAME={Beijing:"BJ",Tianjin:"TJ",Hebei:"HE",Shanxi:"SX","Inner Mongolia":"NM",Liaoning:"LN",Jilin:"JL",Heilongjiang:"HL",Shanghai:"SH",Jiangsu:"JS",Zhejiang:"ZJ",Anhui:"AH",Fujian:"FJ",Jiangxi:"JX",Shandong:"SD",Henan:"HA",Hubei:"HB",Hunan:"HN",Guangdong:"GD",Guangxi:"GX",Hainan:"HI",Chongqing:"CQ",Sichuan:"SC",Guizhou:"GZ",Yunnan:"YN",Tibet:"XZ",Xizang:"XZ",Shaanxi:"SN",Gansu:"GS",Qinghai:"QH",Ningxia:"NX",Xinjiang:"XJ",Taiwan:"TW","Hong Kong":"HK",Macau:"MO",Macao:"MO"};
+var COUNTRIES=[["US","美国"],["JP","日本"],["KR","韩国"],["SG","新加坡"],["MY","马来西亚"],["TH","泰国"],["VN","越南"],["ID","印度尼西亚"],["PH","菲律宾"],["AU","澳大利亚"],["NZ","新西兰"],["CA","加拿大"],["GB","英国"],["DE","德国"],["FR","法国"],["ES","西班牙"],["IT","意大利"],["NL","荷兰"],["RU","俄罗斯"],["IN","印度"],["BR","巴西"],["AE","阿联酋"],["CH","瑞士"],["SE","瑞典"]];
+var COUNTRY_CN={};COUNTRIES.forEach(function(c){COUNTRY_CN[c[0]]=c[1]});
+var PROV_CN={};PROV.forEach(function(p){PROV_CN[p[0]]=p[1]});
+
+var region=null; // {key:'pGD'|'cUS', name:'广东'|'美国', kind:'prov'|'world'}
+var selected=0, voted=null;
+try{voted=JSON.parse(localStorage.getItem("rate2026cn-vote")||"null")}catch(e){}
+var counts={prov:{},world:{}}, tab="prov";
+
+function $(id){return document.getElementById(id)}
+function toast(msg){var t=$("toast");t.textContent=msg;t.classList.add("show");setTimeout(function(){t.classList.remove("show")},2600)}
+function flag(cc){return cc.replace(/./g,function(ch){return String.fromCodePoint(127397+ch.charCodeAt(0))})}
+
+/* ---------- 评分卡 ---------- */
+var cardsEl=$("cards");
+FACES.forEach(function(f,i){
+  var d=document.createElement("div");
+  d.className="card";d.setAttribute("role","radio");d.setAttribute("aria-label",(i+1)+" 分 — "+f[1]);
+  d.innerHTML='<span class="num">'+(i+1)+'</span><span class="face">'+f[0]+'</span><div class="lab">'+f[1]+'</div>';
+  d.onclick=function(){
+    if(voted||Date.now()>=REVEAL)return;
+    selected=i+1;
+    Array.prototype.forEach.call(cardsEl.children,function(c,j){
+      c.classList.toggle("sel",j===i);c.classList.toggle("dim",j!==i);
+    });
+    updateSubmit();
+  };
+  cardsEl.appendChild(d);
+});
+function updateSubmit(){
+  var btn=$("submitBtn");
+  if(Date.now()>=REVEAL){btn.disabled=true;btn.textContent="投票已截止";return}
+  if(voted){btn.disabled=true;btn.textContent="已投票 ✓";return}
+  btn.disabled=!(selected&&region);
+  btn.textContent=selected?("就打 "+selected+" 分，提交 →"):"提交这一票 →";
+}
+
+/* ---------- IP 定位 ---------- */
+function setRegion(r){
+  region=r;
+  $("regionName").textContent=(r.kind==="world"?flag(r.key.slice(1))+" ":"")+r.name;
+  updateSubmit();refreshMine();
+}
+function manualFallback(){
+  $("regionName").textContent="未知地区";
+  var sel=$("manualSel");
+  sel.innerHTML='<option value="">选择你所在的省份</option>'+PROV.map(function(p){return '<option value="'+p[0]+'">'+p[1]+'</option>'}).join("");
+  $("manual").style.display="block";
+  sel.onchange=function(){if(sel.value)setRegion({key:"p"+sel.value,name:PROV_CN[sel.value],kind:"prov"})};
+}
+function locate(){
+  fetch("https://ipwho.is/").then(function(r){return r.json()}).then(function(d){
+    if(!d||d.success===false)throw 0;
+    var cc=(d.country_code||"").toUpperCase();
+    if(cc==="HK"||cc==="MO"||cc==="TW"){setRegion({key:"p"+cc,name:PROV_CN[cc],kind:"prov"});return}
+    if(cc==="CN"){
+      var code=(d.region_code||"").toUpperCase();
+      if(!PROV_CN[code]){
+        var rn=(d.region||"").replace(/\s+(Sheng|Shi|Zizhiqu|Tebie Xingzhengqu)$/i,"").trim();
+        code=PROV_NAME[rn]||"";
+      }
+      if(PROV_CN[code]){setRegion({key:"p"+code,name:PROV_CN[code],kind:"prov"});return}
+      manualFallback();return;
+    }
+    if(cc){setRegion({key:"c"+cc,name:COUNTRY_CN[cc]||d.country||cc,kind:"world"});return}
+    throw 0;
+  }).catch(function(){
+    fetch("https://get.geojs.io/v1/ip/geo.json").then(function(r){return r.json()}).then(function(d){
+      var cc=(d.country_code||"").toUpperCase();
+      if(cc==="CN"){
+        var code=PROV_NAME[(d.region||"").trim()]||"";
+        if(PROV_CN[code]){setRegion({key:"p"+code,name:PROV_CN[code],kind:"prov"});return}
+        manualFallback();return;
+      }
+      if(cc){setRegion({key:"c"+cc,name:COUNTRY_CN[cc]||d.country||cc,kind:"world"});return}
+      manualFallback();
+    }).catch(manualFallback);
+  });
+}
+
+/* ---------- 计数服务 ---------- */
+function getKey(key){
+  return fetch(API+"/get/"+NS+"/"+P+key,{cache:"no-store"}).then(function(r){
+    if(r.status===404)return 0;
+    if(!r.ok)throw new Error(r.status);
+    return r.json().then(function(d){return d.value||0});
+  });
+}
+function hitKey(key){
+  return fetch(API+"/hit/"+NS+"/"+P+key,{cache:"no-store"}).then(function(r){
+    if(!r.ok)throw new Error(r.status);
+    return r.json().then(function(d){return d.value||0});
+  });
+}
+function sleep(ms){return new Promise(function(res){setTimeout(res,ms)})}
+/* 分批读取，避免触发计数服务限流（30 次/10 秒/IP） */
+function getBatch(keys,onEach){
+  var i=0;
+  function next(){
+    if(i>=keys.length)return Promise.resolve();
+    var slice=keys.slice(i,i+12);i+=12;
+    return Promise.all(slice.map(function(k){
+      return getKey(k).then(function(v){onEach(k,v)}).catch(function(){});
+    })).then(function(){return i<keys.length?sleep(4200).then(next):null});
+  }
+  return next();
+}
+
+/* ---------- 榜单与统计 ---------- */
+function renderBoard(){
+  var list=(tab==="prov"?PROV:COUNTRIES).map(function(p){
+    var key=(tab==="prov"?"p":"c")+p[0];
+    return {key:key,name:p[1],cc:p[0],cnt:counts[tab][key]};
+  }).filter(function(x){return x.cnt!==undefined});
+  var rows=$("rows");
+  var loaded=list.length,total=(tab==="prov"?PROV:COUNTRIES).length;
+  list.sort(function(a,b){return b.cnt-a.cnt});
+  var top=list.filter(function(x){return x.cnt>0}).slice(0,10);
+  if(!top.length){
+    rows.innerHTML='<div class="empty">'+(loaded<total?"正在加载榜单…（"+loaded+"/"+total+"）":"还没有人投票，来当第一个")+'</div>';
+    return;
+  }
+  var max=top[0].cnt;
+  rows.innerHTML=top.map(function(x,i){
+    var label=tab==="world"?flag(x.cc)+" "+x.name:x.name;
+    return '<div class="rowb'+(i===0?" first":"")+'"><span class="rank">'+(i+1)+'</span><span class="name">'+label+'</span><span class="cnt">'+x.cnt+'</span><span class="track"><span class="fill" style="width:'+Math.max(4,x.cnt/max*100)+'%"></span></span></div>';
+  }).join("")+(loaded<total?'<div class="empty" style="padding:10px 0 2px">榜单加载中…（'+loaded+"/"+total+"）</div>":"");
+}
+function refreshStats(){
+  var regions=0;
+  ["prov","world"].forEach(function(k){Object.keys(counts[k]).forEach(function(key){if(counts[k][key]>0)regions++})});
+  $("statRegions").textContent=regions||"—";
+}
+function refreshMine(){
+  if(!region)return;
+  var cnt=counts[region.kind][region.key];
+  var pill=$("minePill");
+  if(cnt===undefined)return;
+  pill.style.display="inline-block";
+  pill.innerHTML=(region.kind==="world"?flag(region.key.slice(1))+" ":"")+region.name+" 已有 <b>"+cnt+"</b> 票";
+}
+function loadAll(){
+  getKey("total").then(function(v){$("statTotal").textContent=v}).catch(function(){});
+  var provKeys=PROV.map(function(p){return "p"+p[0]});
+  var worldKeys=COUNTRIES.map(function(c){return "c"+c[0]});
+  getBatch(provKeys,function(k,v){counts.prov[k]=v;if(tab==="prov")renderBoard();refreshStats();refreshMine()})
+  .then(function(){return getBatch(worldKeys,function(k,v){counts.world[k]=v;if(tab==="world")renderBoard();refreshStats();refreshMine()})});
+}
+Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(t){
+  t.onclick=function(){
+    tab=t.getAttribute("data-tab");
+    Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(x){x.classList.toggle("on",x===t)});
+    renderBoard();
+  };
+});
+
+/* ---------- 倒计时 / 揭晓 ---------- */
+function tick(){
+  var diff=REVEAL-Date.now();
+  if(diff<=0){
+    $("statCount").textContent="已揭晓";$("countLabel").textContent="结果";
+    updateSubmit();showResult();return;
+  }
+  var s=Math.floor(diff/1000),d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),ss=s%60;
+  $("statCount").innerHTML=d+"<small>天</small> "+h+"<small>时</small> "+m+"<small>分</small> "+ss+"<small>秒</small>";
+  setTimeout(tick,1000);
+}
+var resultShown=false;
+function showResult(){
+  if(resultShown)return;resultShown=true;
+  var keys=["s1","s2","s3","s4","s5"],vals=[0,0,0,0,0];
+  getBatch(keys,function(k,v){vals[+k[1]-1]=v}).then(function(){
+    var total=vals.reduce(function(a,b){return a+b},0);
+    var sum=vals.reduce(function(a,b,i){return a+b*(i+1)},0);
+    $("resultBox").style.display="block";
+    $("avgScore").textContent=total?(sum/total).toFixed(2)+" 分":"暂无投票";
+    $("distBox").innerHTML=vals.map(function(v,i){
+      var pct=total?Math.round(v/total*100):0;
+      return '<div class="row"><span>'+FACES[i][0]+" "+FACES[i][1]+'</span><span class="bar"><span class="fill" style="display:block;width:'+pct+'%"></span></span><span>'+pct+"%</span></div>";
+    }).join("");
+  });
+}
+
+/* ---------- 投票 ---------- */
+function showVoted(){
+  if(!voted)return;
+  selected=voted.score;
+  Array.prototype.forEach.call(cardsEl.children,function(c,j){
+    c.classList.toggle("sel",j===voted.score-1);c.classList.toggle("dim",j!==voted.score-1);
+  });
+  var note=$("votedNote");
+  note.style.display="block";
+  note.textContent="✓ 你给 2026 打了 "+voted.score+" 分（"+FACES[voted.score-1][1]+"），这一票计入了"+voted.name+"。";
+  updateSubmit();
+}
+$("submitBtn").onclick=function(){
+  if(!selected||!region||voted)return;
+  var btn=$("submitBtn");btn.disabled=true;btn.textContent="提交中…";
+  var jobs=[hitKey("total"),hitKey("s"+selected),hitKey(region.key)];
+  for(var i=0;i<selected;i++)jobs.push(hitKey(region.key+"-sum"));
+  Promise.all(jobs).then(function(vals){
+    voted={score:selected,name:region.name,key:region.key,ts:Date.now()};
+    try{localStorage.setItem("rate2026cn-vote",JSON.stringify(voted))}catch(e){}
+    $("statTotal").textContent=vals[0];
+    counts[region.kind][region.key]=vals[2];
+    renderBoard();refreshStats();refreshMine();showVoted();
+    toast("投票成功，2027 年 1 月 1 日见分晓 🎆");
+  }).catch(function(){
+    btn.disabled=false;btn.textContent="提交失败，点这里重试";
+    toast("网络有点问题，再试一次");
+  });
+};
+
+/* ---------- 分享 ---------- */
+$("shareBtn").onclick=function(){
+  var text="我的2026打了几分？一省一票，2027年1月1日揭晓全国平均分，来给你的省份拉一票：";
+  if(navigator.share){navigator.share({title:"Rate2026 中国版",text:text,url:location.href}).catch(function(){})}
+  else if(navigator.clipboard){navigator.clipboard.writeText(text+" "+location.href).then(function(){toast("链接已复制，发给朋友吧")})}
+  else toast("复制地址栏链接分享给朋友吧");
+};
+
+locate();loadAll();tick();showVoted();updateSubmit();
+setInterval(loadAll,60000);
+})();
+</script>
+</body>
+</html>
